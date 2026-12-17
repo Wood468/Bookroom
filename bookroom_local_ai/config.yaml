@@ -1,0 +1,26 @@
+name: Bookroom Local AI
+version: '0.2.0'
+slug: bookroom_local_ai
+description: Isolated authenticated Ollama inference pilot
+arch: [amd64]
+startup: application
+boot: manual
+init: false
+host_network: false
+host_pid: false
+host_ipc: false
+host_dbus: false
+host_uts: false
+ingress: false
+auth_api: false
+hassio_api: false
+homeassistant_api: false
+docker_api: false
+full_access: false
+privileged: []
+map: []
+ports: {}
+options:
+  token: ''
+schema:
+  token: password
