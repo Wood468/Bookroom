@@ -64,6 +64,9 @@ def run(evaluator, *, model, disposable_verified, evidence_kind, clock=time.mono
         raise ValueError("benchmark evidence kind required")
     warmup = _sample(evaluator, WARMUP, clock)
     samples = [_sample(evaluator, case, clock) for case in CASES for _ in range(REPEATS)]
+    if evidence_kind == "operator_attested_disposable_model":
+        if any(not s["eval_count"] or not s["eval_duration_ns"] for s in [warmup, *samples]):
+            raise ValueError("real model benchmark requires positive generation metrics for every sample")
     durations = sorted(s["wall_seconds"] for s in samples)
     return {"model": MODEL, "evidence_kind": evidence_kind,
             "plan_sha256": hashlib.sha256(canonical(plan())).hexdigest(),

@@ -30,3 +30,11 @@ This is an operator-reviewed plan, **not** permission to execute. Bookroom's unc
 - Exact source reconciliation was completed against public commit `26844595250d33a91008f8c633cbe61fe20d72f7`: all 54 blob hashes and the reconstructed Git tree matched.
 - CircleCI reported a failed regression for that commit; local reproduction identified a stale test missing the bound task digest. Artifact bytes require an authenticated CircleCI session and remain unverified.
 - No disposable Docker daemon has been independently verified or used.
+
+## Subsequent development checkpoints
+
+The 281-test baseline at `525b6b27942e92b1cdfb79508ce06c2a8ed2761c` had
+green GitHub-reported CircleCI regression. Subsequent independent role
+acceptance tooling supplements, and does not replace, Gates A–C. A green
+offline suite and fake Docker transcript do not satisfy the real daemon,
+artifact retrieval, UID separation, or actual Qwen3 inference gates.

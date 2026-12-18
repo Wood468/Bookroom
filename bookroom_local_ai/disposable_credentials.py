@@ -14,6 +14,7 @@ from pathlib import Path
 from state_backup import _safe_parent, _safe_file
 from approval_authority import public_fingerprint
 from encrypted_state import certificate_pin
+from role_boundary import uid_plan, ROLES
 
 
 def _openssl(*args, raw=None):
@@ -33,9 +34,13 @@ def _file(path, raw):
     _safe_file(path)
 
 
-def provision(parent, *, disposable_verified):
+def provision(parent, *, disposable_verified, isolated_uids=None):
     if disposable_verified is not True:
         raise ValueError("independently verified disposable provisioning required")
+    if isolated_uids is not None:
+        isolated_uids = uid_plan(isolated_uids)
+        if os.geteuid() != 0:
+            raise ValueError("independent UID provisioning requires a disposable root operator")
     parent = _safe_parent(parent)
     root = parent / "bookroom-disposable-credentials"
     root.mkdir(mode=0o700)  # never overwrite existing credentials, even if incomplete
@@ -56,24 +61,39 @@ def provision(parent, *, disposable_verified):
                     "/CN=Bookroom disposable only", "-days", "365", raw=recovery_key)
     _file(worker / "recipient.crt", cert)
     _file(recovery / "recipient.crt", cert)
+    info = {"authority_sha256": public_fingerprint(public),
+            "recipient_sha256": certificate_pin(worker / "recipient.crt"),
+            "role_directories": ["worker", "authority", "recovery", "evidence"],
+            "production_credentials": False}
+    if isolated_uids is not None:
+        # Only newly exclusively created files are transferred. Never repair or
+        # change an existing role tree. The common parent stays operator-only.
+        for role, uid in isolated_uids.items():
+            directory = root / role
+            if set(os.listdir(directory)) != ROLES[role]:
+                raise ValueError("unexpected role staging contents")
+            for name in sorted(ROLES[role]):
+                path = _safe_file(directory / name)
+                os.chown(path, uid, uid, follow_symlinks=False)
+            os.chown(directory, uid, uid, follow_symlinks=False)
+        info["isolated_uid_assignment"] = isolated_uids
     for directory in (worker, authority, recovery, evidence, root, parent):
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(fd)
         finally:
             os.close(fd)
-    return {"authority_sha256": public_fingerprint(public),
-            "recipient_sha256": certificate_pin(worker / "recipient.crt"),
-            "role_directories": ["worker", "authority", "recovery", "evidence"],
-            "production_credentials": False}
+    return info
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-parent", required=True)
     parser.add_argument("--confirm-disposable", action="store_true")
+    parser.add_argument("--isolated-uids-json", help="explicit four distinct disposable UID/GID assignments; root-only")
     args = parser.parse_args()
-    print(json.dumps(provision(args.private_parent, disposable_verified=args.confirm_disposable),
+    print(json.dumps(provision(args.private_parent, disposable_verified=args.confirm_disposable,
+                               isolated_uids=json.loads(args.isolated_uids_json) if args.isolated_uids_json else None),
                      sort_keys=True, indent=2))
 
 

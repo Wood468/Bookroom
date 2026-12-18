@@ -43,3 +43,9 @@ class BenchmarkTests(unittest.TestCase):
     def test_plan_uses_only_allowed_tasks(self):
         self.assertEqual(plan()["model"], MODEL)
         self.assertTrue(all(case[1] in TASKS for case in plan()["cases"]))
+
+    def test_real_benchmark_rejects_missing_or_zero_generation_metrics(self):
+        for count, duration in ((None,None),(0,1000000000),(10,0)):
+            with self.assertRaises(ValueError):
+                self.run_fixture(lambda *args: {**self.evaluator(*args),"eval_count":count,"eval_duration":duration},
+                                 evidence_kind="operator_attested_disposable_model")

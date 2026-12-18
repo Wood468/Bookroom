@@ -276,3 +276,74 @@ The asymmetric recovery regression signs an immutable synthetic task with
 Ed25519, executes the bounded fixture worker, encrypts state, recovers a new
 candidate and verifies that the consumed signed approval cannot be replayed.
 No production restoration or startup is authorized.
+
+## Independent four-role disposable runtime acceptance (held, executable)
+
+`role_runtime.py` is a second acceptance path, separate from the three-service
+synthetic Ollama Compose project. It requires a fresh independently verified
+Linux/amd64 Docker daemon with no existing containers and only default Docker
+networks. It uses the same explicit non-default context, socket, daemon ID
+and preloaded publisher digest checks as the relay acceptance runner. Do not
+use it on Lenovo/HAOS, production, or an unrelated daemon.
+
+1. In an independently approved disposable VM, use an operator-owned canonical
+   0700 parent outside the reviewed checkout. **Only on that VM**, a root
+   operator can generate disposable role credentials with
+   `python -B bookroom_local_ai/disposable_credentials.py --private-parent PATH --confirm-disposable --isolated-uids-json UID_JSON`.
+   Supply four distinct non-root numeric UID/GID values; the provisioner does
+   not create users and never changes an existing role tree. The operator-only
+   parent stays private. Each newly created role directory and its files are
+   assigned exclusively to its role. Rootless Docker UID remapping must be
+   separately validated; do not loosen modes or reuse production credentials.
+2. Retain the reported public fingerprints, reviewed UID plan, source commit,
+   publisher digest, daemon identity and a fresh operator run challenge
+   independently. Supply an existing independently held 0600 evidence key
+   file to the runner (not a worker or relay token). Do not archive keys.
+3. With the existing disposable preflight environment variables set, run
+   `python -B acceptance/role_runtime.py --help` for exact arguments. Supply
+   `--credential-root` pointing to the fresh `bookroom-disposable-credentials`
+   directory. Without `--execute-synthetic` it performs preflight only.
+4. Explicit `--execute-synthetic` creates four role containers in sequence,
+   without pulls, networking, writable root or extra capabilities. Before
+   starting each container it inspects the actual UID/GID, command, image,
+   environment, read-only source and one role-only mount, privileges and
+   resource limits. After exit it verifies the same metadata and exact
+   redacted role report. Inside the role probe, sample current effective
+   UID/GID, supplementary groups, capability sets, no-new-privileges,
+   read-only mounts and loopback-only interfaces. Authority/recovery roles
+   verify their private keys correspond to the independently pinned public
+   material; worker receives no authority/recovery private key.
+5. Independently verify the resulting JSON envelope with
+   `python -B acceptance/verify_role_evidence.py --help`; supply the trusted
+   run, commit, digest, independently recorded image ID, project, UID plan and both public pins. The envelope
+   is HMAC authenticated, not a third-party attestation. Review host and
+   daemon identity, mount namespaces, UID mapping and negative cross-role
+   access separately. The runner intentionally leaves only its four
+   containers for inspection; manual cleanup is restricted to the disposable
+   daemon and exact inspected identities. Do not use the role runner on the
+   relay runner's already-populated daemon.
+
+### Split-role signed task acceptance
+
+`bookroom_local_ai/signed_role_task.py` provides an executable separation of
+the approval and worker entrypoints. Run each under its reviewed distinct UID
+in a separately isolated disposable environment with only its own credential
+directory. Both accept the same `--uid-plan-json`, `--authority-pin`,
+`--recipient-pin` and `--commit`. Scope is intentionally limited to an
+immutable synthetic fixture; the named GitHub-format origin is a fixture,
+not a claim that that file was fetched from GitHub.
+
+- Authority: `--role authority --role-dir ROLE_DIR --confirm-disposable`.
+  Transfer the signed JSON ticket over an approved bounded handoff; never
+  transfer the private key or worker state to authority.
+- Worker: `--role worker --role-dir ROLE_DIR --state-parent STATE_DIR --confirm-disposable`.
+  Supply the ticket on stdin. Create an owner-only existing state parent
+  named `bookroom-disposable-worker-state`, separate from credentials. The
+  worker verifies exact origin and role before state provisioning and uses
+  the fixed subprocess fixture evaluator. Replaying the consumed ticket is
+  rejected by persistent state.
+
+This local regression exercises real cryptographic operations and same-UID
+staging only; fake Docker CLI tests are not real daemon acceptance. Real
+Qwen3 benchmark reports now reject missing/zero generation metrics for every
+sample. Actual model execution and semantic review remain held.
