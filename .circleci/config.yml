@@ -11,6 +11,7 @@ jobs:
             set -euo pipefail
             mkdir -p /tmp/bookroom-ci-evidence
             git rev-parse HEAD | tee /tmp/bookroom-ci-evidence/commit.txt
+            git ls-tree -r HEAD | tee /tmp/bookroom-ci-evidence/tracked-tree.txt
             test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
             python -m compileall -q acceptance bookroom_local_ai 2>&1 | tee /tmp/bookroom-ci-evidence/compile.txt
             cd bookroom_local_ai
