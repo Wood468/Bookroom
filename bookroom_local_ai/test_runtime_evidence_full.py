@@ -97,4 +97,36 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
     def test_reject_socket_mount(self):
         self.containers[0]['Mounts'][0]['Source']='/var/run/docker.sock'
         with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+    def test_reject_network_without_project_label(self):
+        original=self.fake_docker
+        def missing_label(*args):
+            if args[:2]==('network','inspect'):
+                return [{'Id':args[2], 'Internal':True, 'Driver':'bridge', 'Labels':{}}]
+            return original(*args)
+        self.dj.stop()
+        with patch.object(runtime_evidence,'docker_json',side_effect=missing_label):
+            with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+        self.dj.start()
+    def test_reject_external_network(self):
+        original=self.fake_docker
+        def external(*args):
+            if args[:2]==('network','inspect'):
+                return [{'Id':args[2], 'Internal':False, 'Driver':'bridge',
+                         'Labels':{'com.docker.compose.project':PROJECT}}]
+            return original(*args)
+        self.dj.stop()
+        with patch.object(runtime_evidence,'docker_json',side_effect=external):
+            with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+        self.dj.start()
+    def test_reject_wrong_network_driver(self):
+        original=self.fake_docker
+        def wrong_driver(*args):
+            if args[:2]==('network','inspect'):
+                return [{'Id':args[2], 'Internal':True, 'Driver':'macvlan',
+                         'Labels':{'com.docker.compose.project':PROJECT}}]
+            return original(*args)
+        self.dj.stop()
+        with patch.object(runtime_evidence,'docker_json',side_effect=wrong_driver):
+            with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+        self.dj.start()
 if __name__=='__main__':unittest.main()
