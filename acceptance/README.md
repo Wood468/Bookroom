@@ -1,28 +1,30 @@
-# Disposable synthetic Ollama acceptance — NOT a deployment
+# Disposable acceptance: mandatory provenance and daemon gates
 
-This harness contains no real books, production credentials or paid AI providers.
+The Compose file now requires `BOOKROOM_PYTHON_DIGEST` (a separately verified 64-character SHA-256 OCI manifest digest). **No digest has been supplied or verified by this project.** A digest-shaped string is not provenance evidence. Verify the digest against a trusted publisher and inspect the pulled image before use.
 
-## Preconditions
-
-Use a **separate authorised Docker daemon** (never Home Assistant/Lenovo production). Confirm the daemon is isolated from production storage, sockets, networks and credentials. Review the image provenance before pulling; images are currently tag-based and **not digest-pinned**.
+The static preflight is deliberately fail-closed:
 
 ```sh
+python acceptance/security_preflight.py
+```
+
+It requires `BOOKROOM_PYTHON_DIGEST`, a freshly generated disposable `BOOKROOM_RELAY_TOKEN`, and explicit `BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES` after an operator independently inspects the Docker daemon and its isolation. Never set the attestation merely to make a check pass. Do not run Compose against a Lenovo/Home Assistant production daemon.
+
+The Docker networks are declared internal and no ports are published, but **real network isolation has not been measured**. Validate host and Internet egress, DNS, IPv4/IPv6, socket mounts, daemon reachability and service-to-service reachability independently. The test probe is synthetic-only.
+
+## Runtime acceptance when independently authorised
+
+```sh
+# Obtain and independently verify a trusted Python OCI digest first.
+export BOOKROOM_PYTHON_DIGEST='<verified 64-character digest>'
 export BOOKROOM_RELAY_TOKEN="$(openssl rand -hex 32)"
+# Only after independently verifying an isolated disposable Docker daemon:
+export BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES
+python acceptance/security_preflight.py
 docker compose -f acceptance/compose.yaml config --quiet
 docker compose -f acceptance/compose.yaml up --abort-on-container-exit --exit-code-from probe
 docker compose -f acceptance/compose.yaml down --remove-orphans
-unset BOOKROOM_RELAY_TOKEN
+unset BOOKROOM_RELAY_TOKEN BOOKROOM_PYTHON_DIGEST BOOKROOM_DISPOSABLE_DAEMON_VERIFIED
 ```
 
-The probe tests rejection of an invalid bearer token and a valid synthetic Ollama response. A separate local loopback regression (`test_relay_integration.py`) tests the same response boundary and rejection of tool-call request fields without Docker.
-
-## Independent release gates
-
-- Inspect both Docker networks and verify `internal: true` with real IPv4/IPv6 egress, DNS and host socket denial probes.
-- Validate no published ports, Docker daemon access, host network, privileged mode or production bind mounts.
-- Replace mutable `python:3.12-slim` tags with verified OCI digest pins.
-- Test relay failure/restart, timeout and worker cancellation, credential persistence, and crash recovery.
-- Capture independent evidence from the Docker daemon and container runtime.
-- Keep `entrypoint.py` unconditional startup hold until a separate explicit release approval.
-
-**A passing synthetic probe is not evidence of network isolation or production readiness.**
+Passing the probe does not approve production startup. The unconditional entrypoint hold remains. Runtime failure/restart, OCI provenance, actual isolation and crash recovery require independent acceptance evidence.
