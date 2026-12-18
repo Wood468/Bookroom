@@ -50,3 +50,41 @@ python acceptance/runtime_evidence.py bookroom-acceptance-disposable1
 ```
 
 The collector reads Docker daemon metadata and fails if container privileges, writable bind mounts, published ports or non-internal networks are detected. It cannot prove absence of Internet/host egress: perform separate active network probes, verify daemon provenance, and retain inspect output as acceptance evidence. The current development workspace has no Docker daemon; no runtime evidence has been collected.
+
+## Guarded executable synthetic runner
+
+The reviewed runner is available, but has only been tested against a synthetic
+Docker CLI fixture. **Do not execute it on production, Home Assistant, Lenovo,
+or the default Docker daemon.** Use an independently verified fresh dedicated
+daemon on its own non-default Unix socket, a named context beginning
+`bookroom-disposable-`, a publisher-verified locally preloaded image, and a
+fresh clean clone at the full reviewed commit (including no ignored files).
+
+After independently recording the context, daemon ID, socket, image digest, and
+setting the existing three disposable preflight environment variables:
+
+```sh
+# Preflight only: no container creation.
+python -B acceptance/disposable_runner.py \
+  --commit "$REVIEWED_COMMIT" --context "$DISPOSABLE_CONTEXT" \
+  --socket "$DISPOSABLE_SOCKET" --daemon-id "$DISPOSABLE_DAEMON_ID" \
+  --project "$UNIQUE_DISPOSABLE_PROJECT"
+
+# Only after the preflight and operator isolation gates pass:
+python -B acceptance/disposable_runner.py \
+  --commit "$REVIEWED_COMMIT" --context "$DISPOSABLE_CONTEXT" \
+  --socket "$DISPOSABLE_SOCKET" --daemon-id "$DISPOSABLE_DAEMON_ID" \
+  --project "$UNIQUE_DISPOSABLE_PROJECT" --execute-synthetic
+```
+
+The runner rejects existing containers and unexpected networks, will not pull
+images or build, and validates resolved Compose policy before startup. It
+checks full container/network identities, exact runtime commands, image ID,
+mounts, resources, network membership, successful probe exit and both probe
+markers. The worker probe exercises the gateway's actual subprocess transport.
+The result is redacted JSON, not raw Docker inspect output. It deliberately
+leaves only its synthetic project running for independent inspection and
+operator-controlled teardown using the same verified context and project.
+If any command fails, do not retry blindly; independently re-check daemon
+identity and inspect only the disposable project. The evidence does not prove
+absolute network isolation and does not lift the production startup hold.

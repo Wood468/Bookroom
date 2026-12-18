@@ -1,40 +1,50 @@
-"""Disposable relay probe. No production startup and no real inference."""
+"""Disposable relay and real gateway worker probe; no production or real inference."""
 import json
 import os
 import time
 import urllib.error
 import urllib.request
-from model_config import inference_payload
-from gateway import TASKS
-from upstream_worker import fetch
+from model_config import inference_payload, OLLAMA_URL
+from gateway import TASKS, NoRedirect, infer, valid_token
 
-url = 'http://relay:8766/api/chat'
-body = json.dumps(inference_payload('benchmark', 'synthetic', TASKS)).encode()
 
-def send(token):
-    request = urllib.request.Request(url, data=body, headers={
+def send(token, body):
+    request = urllib.request.Request(OLLAMA_URL, data=body, headers={
         'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token})
-    return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5)
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(request, timeout=5)
 
-for attempt in range(20):
-    try:
-        with send('invalid') as _:
-            raise AssertionError('unauthenticated request accepted')
-    except urllib.error.HTTPError as e:
-        if e.code == 401: break
-    except urllib.error.URLError:
-        time.sleep(.25)
-else:
-    raise RuntimeError('relay unavailable or authentication failed')
 
-with send(os.environ['BOOKROOM_RELAY_TOKEN']) as response:
-    assert response.status == 200
-    result = json.load(response)
-    assert result['done'] is True
-    assert json.loads(result['message']['content']) == {'status': 'ok'}
-# Exercise the real worker transport as well as the independent wire probe.
-# The worker must authenticate to the isolated relay, not contact Ollama directly.
-result = fetch(inference_payload('benchmark', 'synthetic', TASKS))
-assert result['done'] is True
-assert json.loads(result['message']['content']) == {'status': 'ok'}
-print('Synthetic authenticated relay acceptance passed')
+def check():
+    if os.environ.get('BOOKROOM_DISPOSABLE_DAEMON_VERIFIED') != 'YES':
+        raise RuntimeError('disposable daemon attestation required')
+    token = os.environ.get('BOOKROOM_RELAY_TOKEN')
+    if not valid_token(token):
+        raise RuntimeError('disposable relay token required')
+    body = json.dumps(inference_payload('benchmark', 'synthetic', TASKS)).encode()
+    for attempt in range(20):
+        try:
+            with send('invalid', body):
+                raise RuntimeError('unauthenticated request accepted')
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                break
+            raise
+        except urllib.error.URLError:
+            time.sleep(.25)
+    else:
+        raise RuntimeError('relay unavailable or authentication failed')
+
+    # Direct wire check followed by the real gateway -> subprocess worker -> relay
+    # -> synthetic Ollama route. This never invokes the production entrypoint.
+    with send(token, body) as response:
+        result = json.load(response)
+        if (response.status != 200 or result.get('done') is not True
+                or json.loads(result['message']['content']) != {'status': 'ok'}):
+            raise RuntimeError('wire benchmark failed')
+    if infer('benchmark', 'synthetic')['output'] != {'status': 'ok'}:
+        raise RuntimeError('gateway worker benchmark failed')
+    print('Synthetic authenticated relay acceptance passed')
+
+
+if __name__ == '__main__':
+    check()

@@ -48,12 +48,12 @@ class ClaimStore:
         self._validate(task_id, owner)
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
-        now = self._clock(now_ms)
         if task_digest is not None and (not isinstance(task_digest, str) or
                 re.fullmatch(r"[0-9a-f]{64}", task_digest) is None):
             raise ValueError("invalid task digest")
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            now = self._clock(now_ms)
             row = db.execute("SELECT generation, deadline_ms, state FROM claims WHERE task_id=?",
                              (task_id,)).fetchone()
             binding = db.execute("SELECT digest FROM task_bindings WHERE task_id=?",
@@ -91,8 +91,10 @@ class ClaimStore:
             raise ValueError("invalid generation")
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
-        now = self._clock(now_ms)
         with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            # Sample the real clock only after acquiring the write lock.
+            now = self._clock(now_ms)
             cursor = db.execute("""UPDATE claims SET deadline_ms=?
                 WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
                 AND deadline_ms>?""", (now + lease_ms, task_id, owner, generation, now))
@@ -104,8 +106,10 @@ class ClaimStore:
             raise ValueError("invalid generation")
         if not isinstance(result, str) or len(result.encode("utf-8")) > 65536:
             raise ValueError("invalid result")
-        now = self._clock(now_ms)
         with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            # Sample the real clock only after acquiring the write lock.
+            now = self._clock(now_ms)
             cursor = db.execute("""UPDATE claims SET state='completed', result=?
                 WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
                 AND deadline_ms>?""", (result, task_id, owner, generation, now))

@@ -13,7 +13,7 @@ def fetch(payload):
     # No direct Ollama route when isolated relay mode is requested.
     if len(relay_token) != 64 or any(c not in '0123456789abcdef' for c in relay_token):
         raise ValueError('relay token required; direct Ollama access forbidden')
-    endpoint = 'http://relay:8766/api/chat'
+    endpoint = OLLAMA_URL  # fixed source constant; no environment override
     headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + relay_token}
     req = urllib.request.Request(endpoint, data=json.dumps(payload).encode('utf-8'), headers=headers)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -24,7 +24,10 @@ def fetch(payload):
         return strict_json(raw)
 
 def main():
-    payload = strict_json(sys.stdin.buffer.read(32769))
+    raw = sys.stdin.buffer.read(32769)
+    if len(raw) > 32768:
+        raise ValueError('oversized worker request')
+    payload = strict_json(raw)
     if not isinstance(payload, dict) or payload.get('model') not in ('qwen2.5:3b', 'qwen3:4b'):
         raise ValueError('invalid payload')
     result = fetch(payload)

@@ -30,6 +30,14 @@ def default_gateways():
 def check():
     if os.environ.get('BOOKROOM_DISPOSABLE_DAEMON_VERIFIED') != 'YES':
         raise RuntimeError('disposable daemon attestation required')
+    # The worker-side probe must not resolve the synthetic upstream service.
+    # This is a topology check, not proof of complete egress isolation.
+    try:
+        upstream = socket.getaddrinfo('ollama',11434,proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        upstream = []
+    if upstream:
+        raise AssertionError('worker can resolve isolated upstream')
     for host, port in PUBLIC_TARGETS:
         must_not_connect(host,port)
     try:
