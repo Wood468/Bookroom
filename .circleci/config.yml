@@ -17,6 +17,8 @@ jobs:
             cd bookroom_local_ai
             python -m unittest discover -v 2>&1 | tee /tmp/bookroom-ci-evidence/regression.txt
             grep -Eq 'Ran (9[4-9]|[1-9][0-9]{2,}) tests' /tmp/bookroom-ci-evidence/regression.txt
+            (cd /tmp/bookroom-ci-evidence && sha256sum commit.txt tracked-tree.txt compile.txt regression.txt > SHA256SUMS)
+            (cd /tmp/bookroom-ci-evidence && sha256sum -c SHA256SUMS)
       - store_artifacts:
           path: /tmp/bookroom-ci-evidence
           destination: offline-regression
