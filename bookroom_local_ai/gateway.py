@@ -43,9 +43,10 @@ def validate_output(task, output):
             if item['decision'] not in ('review','no_change'): raise ValueError('invalid decision')
             if any(not isinstance(item[k],str) or not 0<len(item[k])<=1000 for k in ('candidate','evidence')): raise ValueError('invalid text')
     return output
-def infer(task,data):
+def infer(task,data,*,relay_token=None):
     if task not in TASKS: raise ValueError('unsupported task')
     if not isinstance(data,str) or len(data)>6000 or len(data.encode("utf-8"))>12000: raise ValueError('invalid input')
+    if relay_token is not None and not valid_token(relay_token): raise ValueError('invalid explicit relay credential')
     body=inference_payload(task,data,TASKS)
     # A separate process enforces an absolute wall-clock deadline even if the
     # upstream trickles bytes indefinitely. Timeout kills the entire transport.
@@ -54,7 +55,7 @@ def infer(task,data):
         [sys.executable, '-E', '-s', '-B', str(Path(__file__).with_name('upstream_worker.py'))],
         input=json.dumps(body).encode('utf-8'), capture_output=True,
         timeout=45, check=False,
-        env={'LANG': 'C.UTF-8', 'BOOKROOM_RELAY_TOKEN': os.environ.get('BOOKROOM_RELAY_TOKEN', '')},
+        env={'LANG': 'C.UTF-8', 'BOOKROOM_RELAY_TOKEN': os.environ.get('BOOKROOM_RELAY_TOKEN', '') if relay_token is None else relay_token},
     )
     if completed.returncode != 0 or len(completed.stdout)>262144:
         raise ValueError('upstream transport failed')

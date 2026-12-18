@@ -347,3 +347,67 @@ This local regression exercises real cryptographic operations and same-UID
 staging only; fake Docker CLI tests are not real daemon acceptance. Real
 Qwen3 benchmark reports now reject missing/zero generation metrics for every
 sample. Actual model execution and semantic review remain held.
+
+## Consolidated disposable acceptance and fresh-VM bootstrap
+
+The consolidated runner combines the four independent credential-role probes
+and three-service synthetic authenticated relay acceptance on the same
+**empty, independently verified disposable daemon**, sequentially. The
+first phase must authenticate and clean up successfully before the relay
+phase starts. Cleanup checks the entire daemon's container/network inventory,
+full IDs, project/service ownership, image, state and network peer membership.
+It stops only the two inspected running relay services and removes only
+verified full IDs (no force, prune or broad deletion). Unexpected resources
+or a failed phase halt the sequence and preserve resources for inspection.
+
+- Already provisioned daemon: `python -B acceptance/consolidated_runtime.py --help`.
+  Supply the same source, context, socket, daemon identity, credential root,
+  UID plan, public pins, operator-only evidence key, run challenge and
+  independently reviewed local image ID as the earlier runners.
+  Without `--execute-synthetic`, it performs preflight only.
+- Fresh VM with Docker CLI and daemon installed, **no running Docker or
+  containerd and no existing default sockets**:
+  `python -B acceptance/disposable_vm.py --help`.
+  This root-only bootstrap checks the independently recorded SHA-256 of
+  the stripped `/etc/machine-id`, fresh unrelated-daemon absence, explicit
+  full source commit, independent publisher digest and local image ID,
+  root-only private parent outside the checkout, and separately provisioned
+  UID credential directories. It requires explicit `--confirm-disposable-vm`,
+  `--acquire-publisher-image` and `--execute-synthetic` to do anything beyond
+  checks. It launches its own child daemon with an empty config, private
+  socket/data/exec/PID roots and private CLI config, and only then acquires
+  the one pinned Python publisher image. It never stops a pre-existing
+  daemon, uses the default Docker context, or mounts production files.
+  The reviewed checkout must be accessible and trusted by the root operator;
+  use a clean root-owned checkout on the disposable VM, not a shared or
+  production checkout. Review host firewall and Docker prerequisites first.
+  Owner/operator independently verifies host identity and image provenance;
+  machine-ID match does not establish VM isolation.
+  For the run challenge's first 20 hex characters, the fresh project is
+  `bookroom-acceptance-<challenge-prefix>`. Output is the consolidated JSON
+  envelope only, and the private daemon directory records daemon metadata.
+  On termination only the launched child is terminated; private daemon
+  data/logs remain for operator inspection. No automatic directory removal.
+- Independently check the envelope with
+  `python -B acceptance/verify_consolidated_evidence.py --help`. Provide the
+  independently pinned daemon ID, source commit, run challenge, project,
+  publisher digest, image ID, four-role UID plan, authority/recipient public
+  pins and operator-held key. Both nested authenticated manifests must agree
+  on the same independent identities, with distinct phase container IDs and
+  exact cleanup evidence. This is not a third-party attestation; host review
+  and actual model benchmark remain mandatory.
+
+Docker CLI/daemon and root namespace privileges are unavailable in the
+development environment. These new execution and cleanup paths are
+fixture-tested, not yet executed on a real VM. No real image was pulled,
+no service was started, no operational credentials were provisioned, and
+production startup remains prohibited. Do not enable a billable machine job
+without operator approval or inject production secrets into an acceptance job.
+
+For the split signed-task worker, an additional explicit `--synthetic-relay`
+option accepts only the fixed reviewed task, an independently verified
+disposable daemon attestation and Qwen3 selection. It passes the worker role's
+own relay token directly to the bounded gateway transport, without inheriting
+another process's relay key. This route is for the separately inspected
+synthetic topology only; the default role fixture worker remains offline.
+The resulting approval nonce remains durably consumed even if inference fails.

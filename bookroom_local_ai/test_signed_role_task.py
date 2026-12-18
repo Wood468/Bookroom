@@ -83,3 +83,30 @@ class SignedRoleTaskTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker(*self.args("worker"),state,json.dumps(ticket).encode(),disposable_verified=True,now_ms=now)
             self.assertEqual(list(state.iterdir()),[])
+
+    def test_signed_relay_requires_disposable_model_attestation_before_state(self):
+        now=int(time.time()*1000)
+        ticket=authority(*self.args("authority"),disposable_verified=True,now_ms=now)
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp)/"bookroom-disposable-worker-state"
+            state.mkdir(mode=0o700)
+            with patch.dict(os.environ,{"BOOKROOM_DISPOSABLE_DAEMON_VERIFIED":"NO","BOOKROOM_LOCAL_MODEL":"qwen3:4b"}):
+                with self.assertRaises(ValueError):
+                    worker(*self.args("worker"),state,json.dumps(ticket).encode(),disposable_verified=True,
+                           now_ms=now,synthetic_relay=True)
+            self.assertEqual(list(state.iterdir()),[])
+
+    def test_signed_relay_uses_role_specific_token_only_and_persists_result(self):
+        now=int(time.time()*1000)
+        ticket=authority(*self.args("authority"),disposable_verified=True,now_ms=now)
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp)/"bookroom-disposable-worker-state"
+            state.mkdir(mode=0o700)
+            role_token=(self.roles/"worker"/"relay.token").read_text()
+            with patch.dict(os.environ,{"BOOKROOM_DISPOSABLE_DAEMON_VERIFIED":"YES","BOOKROOM_LOCAL_MODEL":"qwen3:4b",
+                                         "BOOKROOM_RELAY_TOKEN":"f"*64}),patch("signed_role_task.infer",return_value={"output":{"status":"ok"}}) as infer:
+                result=worker(*self.args("worker"),state,json.dumps(ticket).encode(),disposable_verified=True,
+                              now_ms=now,synthetic_relay=True)
+                self.assertEqual(result["state"],"completed")
+                infer.assert_called_once_with(TASK["type"],TASK["input"],relay_token=role_token)
+                self.assertEqual(os.environ["BOOKROOM_RELAY_TOKEN"],"f"*64)
