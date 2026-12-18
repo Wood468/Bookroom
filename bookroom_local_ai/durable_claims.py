@@ -32,18 +32,16 @@ class ClaimStore:
 
     @staticmethod
     def _validate(task_id, owner):
-        if not isinstance(task_id, str) or not 0 < len(task_id) <= 128:
+        if not isinstance(task_id, str) or not 0 < len(task_id) <= 128 or any(ord(c) < 32 for c in task_id):
             raise ValueError("invalid task ID")
-        if not isinstance(owner, str) or not 0 < len(owner) <= 128:
+        if not isinstance(owner, str) or not 0 < len(owner) <= 128 or any(ord(c) < 32 for c in owner):
             raise ValueError("invalid owner")
 
     def claim(self, task_id, owner, lease_ms, now_ms=None):
         self._validate(task_id, owner)
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
-        now = int(time.time() * 1000) if now_ms is None else now_ms
-        if not isinstance(now, int) or isinstance(now, bool) or now < 0:
-            raise ValueError("invalid clock")
+        now = self._clock(now_ms)
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT generation, deadline_ms, state FROM claims WHERE task_id=?",
@@ -61,13 +59,20 @@ class ClaimStore:
             db.commit()
             return generation
 
+    @staticmethod
+    def _clock(now_ms):
+        now = int(time.time() * 1000) if now_ms is None else now_ms
+        if not isinstance(now, int) or isinstance(now, bool) or now < 0 or now > 9223372036851175807:
+            raise ValueError("invalid clock")
+        return now
+
     def renew(self, task_id, owner, generation, lease_ms, now_ms=None):
         self._validate(task_id, owner)
         if not isinstance(generation, int) or isinstance(generation, bool) or generation < 1:
             raise ValueError("invalid generation")
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
-        now = int(time.time() * 1000) if now_ms is None else now_ms
+        now = self._clock(now_ms)
         with self._connect() as db:
             cursor = db.execute("""UPDATE claims SET deadline_ms=?
                 WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
@@ -80,7 +85,7 @@ class ClaimStore:
             raise ValueError("invalid generation")
         if not isinstance(result, str) or len(result.encode("utf-8")) > 65536:
             raise ValueError("invalid result")
-        now = int(time.time() * 1000) if now_ms is None else now_ms
+        now = self._clock(now_ms)
         with self._connect() as db:
             cursor = db.execute("""UPDATE claims SET state='completed', result=?
                 WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
