@@ -9,3 +9,9 @@ The full 50-test suite passed locally against the recovered source; published Gi
 The Dockerfile now includes `relay_response.py`, which the relay imports. A real Docker build, disposable isolated network acceptance, trusted OCI digest validation, authenticated runtime relay acceptance, crash recovery, and live Ollama benchmarking remain unverified.
 
 The entrypoint preserves the unconditional security acceptance hold. No automatic startup, production deployment, Lenovo changes, paid API fallback, public port exposure, or live Home Assistant access is authorised.
+
+## 2026-12-18 public checkout reconciliation
+
+Found a real public integration defect: `test_runtime_evidence_full.py` patched `runtime_evidence.docker_json` while the published collector only defined `docker`. This would fail during unittest setup. The public collector was updated to expose `docker_json` and to validate project/service labels and exact per-service network topology. CI now records `git rev-parse HEAD`, checks it equals `CIRCLE_SHA1`, and stores the complete regression log as an artifact.
+
+The recovered local development tree passed 76 Python tests, but **it is not an exact public checkout**. An exact public checkout and remote CircleCI execution have not been independently run or verified. The current environment cannot resolve github.com for git clone and has no disposable Docker daemon. No production, Lenovo, paid API or live inference access is permitted. The entrypoint hold remains unconditional.
