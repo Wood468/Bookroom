@@ -1,0 +1,56 @@
+"""Full evidence collector tests with synthetic Docker metadata."""
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'acceptance'))
+import runtime_evidence
+
+PROJECT='bookroom-acceptance-test'
+def fixture(service):
+    nets = {PROJECT+'_'+('upstream_net' if service=='ollama' else 'worker_net'):
+            {'NetworkID':('upstream' if service=='ollama' else 'worker')}}
+    if service=='relay':
+        nets[PROJECT+'_upstream_net']={'NetworkID':'upstream'}
+    return {'Id':service*16,'Image':'sha256:'+'a'*64,
+            'Config':{'Labels':{'com.docker.compose.project':PROJECT,'com.docker.compose.service':service}},
+            'HostConfig':{'Privileged':False,'NetworkMode':'bridge','PidMode':'','ReadonlyRootfs':True,'CapDrop':['ALL'],'PortBindings':{}},
+            'Mounts':[{'Source':'/tmp/disposable','Destination':'/app','RW':False}],
+            'NetworkSettings':{'Networks':nets}}
+
+class RuntimeEvidenceFullTests(unittest.TestCase):
+    def setUp(self):
+        self.containers=[fixture(s) for s in ('relay','ollama','probe')]
+        self.env=patch.dict(os.environ,{'BOOKROOM_DISPOSABLE_DAEMON_VERIFIED':'YES'})
+        self.env.start();self.addCleanup(self.env.stop)
+        self.ps=patch.object(runtime_evidence.subprocess,'run')
+        self.run=self.ps.start();self.addCleanup(self.ps.stop)
+        self.run.return_value.stdout='one\ntwo\nthree\n'
+        self.dj=patch.object(runtime_evidence,'docker_json',side_effect=self.fake_docker)
+        self.dj.start();self.addCleanup(self.dj.stop)
+    def fake_docker(self,*args):
+        if args[0]=='inspect': return self.containers
+        if args[:2]==('network','inspect'):
+            return [{'Internal':True,'Driver':'bridge','Labels':{'com.docker.compose.project':PROJECT}}]
+        raise AssertionError(args)
+    def test_valid_metadata(self):
+        self.assertEqual(len(runtime_evidence.inspect(PROJECT)['containers']),3)
+    def test_reject_writable_mount(self):
+        self.containers[0]['Mounts'][0]['RW']=True
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+    def test_reject_unexpected_service(self):
+        self.containers[1]['Config']['Labels']['com.docker.compose.service']='production'
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+    def test_reject_extra_network(self):
+        self.containers[2]['NetworkSettings']['Networks']['outside']={'NetworkID':'outside'}
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+    def test_reject_wrong_single_network(self):
+        self.containers[1]['NetworkSettings']['Networks']={PROJECT+'_worker_net':{'NetworkID':'worker'}}
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+    def test_reject_bad_project(self):
+        with self.assertRaises(ValueError):runtime_evidence.inspect('bookroom-acceptance-../../bad')
+    def test_reject_socket_mount(self):
+        self.containers[0]['Mounts'][0]['Source']='/var/run/docker.sock'
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+if __name__=='__main__':unittest.main()
