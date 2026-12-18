@@ -6,8 +6,17 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Recovered full Python security regression suite
-          command: cd bookroom_local_ai && python -m unittest discover -v
+          name: Record checkout identity and run full offline regression
+          command: |
+            set -euo pipefail
+            mkdir -p /tmp/bookroom-ci-evidence
+            git rev-parse HEAD | tee /tmp/bookroom-ci-evidence/commit.txt
+            test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
+            cd bookroom_local_ai
+            python -m unittest discover -v 2>&1 | tee /tmp/bookroom-ci-evidence/regression.txt
+      - store_artifacts:
+          path: /tmp/bookroom-ci-evidence
+          destination: offline-regression
 workflows:
   review:
     jobs:
