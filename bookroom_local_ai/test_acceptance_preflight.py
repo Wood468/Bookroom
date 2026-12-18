@@ -30,6 +30,12 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaises(ValueError): validate_compose(source.replace('internal: true', 'internal: false', 1))
         with self.assertRaises(ValueError): validate_compose(source.replace('image: python@sha256:', 'image: python:3.12-slim #', 1))
 
+    def test_compose_rejects_missing_no_new_privileges(self):
+        source = (Path(__file__).resolve().parent.parent / 'acceptance' / 'compose.yaml').read_text()
+        self.assertTrue(validate_compose(source))
+        with self.assertRaises(ValueError):
+            validate_compose(source.replace('security_opt: [no-new-privileges:true]', 'security_opt: []', 1))
+
     def test_compose_forbids_host_socket_and_ports(self):
         source = (Path(__file__).resolve().parent.parent / 'acceptance' / 'compose.yaml').read_text()
         for bad in ('ports:', 'docker.sock', 'network_mode: host'):
