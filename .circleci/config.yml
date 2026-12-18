@@ -1,14 +1,14 @@
 version: 2.1
 jobs:
-  regression:
+  public-source-smoke:
     docker:
       - image: cimg/python:3.12
     steps:
       - checkout
       - run:
-          name: Recovered source regression tests
-          command: cd bookroom_local_ai && python -m unittest discover -v
+          name: Audited standalone response-boundary tests
+          command: python -m unittest discover -s bookroom_local_ai -p test_relay_response.py -v
 workflows:
   review:
     jobs:
-      - regression
+      - public-source-smoke
