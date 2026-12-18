@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "target": "lenovo-linux-docker",
+  "platform": "linux/amd64",
+  "startup_hold": true,
+  "model": "qwen3:4b",
+  "paid_api_fallback": false,
+  "published_ports": [],
+  "auto_restart": false,
+  "default_network": "none",
+  "runtime_uid": 10001,
+  "runtime_gid": 10001,
+  "read_only_root": true,
+  "capabilities": [],
+  "no_new_privileges": true,
+  "task_access": "review-only",
+  "git_write_access": false,
+  "production_mounts": [],
+  "resource_budget": {
+    "container_memory_mib": 512,
+    "pids_limit": 64,
+    "inference_concurrency": 1
+  },
+  "required_before_start": [
+    "verified-disposable-daemon",
+    "publisher-pinned-images",
+    "isolated-network-runtime-evidence",
+    "independent-approval-authority",
+    "private-credential-distribution",
+    "encrypted-recovery-and-independent-latest-state-pin",
+    "restricted-model-benchmark",
+    "explicit-owner-startup-approval"
+  ]
+}

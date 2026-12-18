@@ -183,3 +183,47 @@ default network/model route. Label all fixture output as synthetic.
 A real run must independently verify model identity and runtime isolation,
 and a human must review semantic review-task quality. No real Qwen3
 performance measurements have been collected.
+
+## Encrypted disposable recovery and role-scoped credentials
+
+`bookroom_local_ai/encrypted_state.py` uses OpenSSL authenticated CMS
+(AES-256-GCM, RSA-OAEP with SHA-256) and a separately pinned recovery
+recipient certificate. SQLite's online backup API snapshots into RAM;
+the destination is normalized to a standalone rollback-format database
+even when the source uses WAL. No plaintext backup is written during
+encryption. The encrypted artifact is published exclusively with 0600
+permissions, and the manifest contains ciphertext/database hashes and a
+logical-state digest including consumed approvals. Independently retain
+the recipient pin, manifest pin and **latest state pin**. Recovery checks
+all three, authenticates the ciphertext, checks database integrity and
+publishes only a new disposable candidate. It never overwrites an
+existing database or starts a worker. Independently retained pins must
+be up to date; this is not an authorization to restore production.
+Snapshots are bounded to 64 MiB and the implementation requires Python
+SQLite serialization support and OpenSSL CMS support.
+
+`disposable_credentials.py` creates a fresh exclusive credential staging
+directory with separate worker, approval-authority, recovery and evidence
+roles. Worker material consists of independent gateway/relay tokens and
+public verification/recipient material; the authority contains the
+Ed25519 signing key, recovery contains the RSA recipient key, and evidence
+contains a separate HMAC key. All files are 0600 and directories 0700.
+Existing credentials are never replaced. Run only against an independently
+verified disposable private parent with the explicit confirmation flag.
+Do not distribute the whole staging tree to a worker: same-UID directory
+separation is not a privilege boundary. Production credential generation,
+installation and key rotation remain unapproved.
+
+## One-shot disposable fixture worker
+
+`restricted_worker.py` accepts a private signed ticket file, its exact
+reviewed GitHub-format fixture bytes, a pinned public Ed25519 authority
+key and a private disposable state parent. It verifies the signature
+before state provisioning, validates the fixture bytes against the signed
+origin, atomically claims the task, and passes only bounded input to a
+fixed synthetic subprocess with a stripped environment and deadline.
+It never contacts GitHub, Ollama, or another network service. The
+command emits only synthetic status and generation, not task contents.
+The CLI requires explicit disposable confirmation. Do not use it with
+production state or confidential data. See `deployment/README.md` for the
+non-runnable Lenovo Linux held deployment policy.

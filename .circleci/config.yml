@@ -13,7 +13,7 @@ jobs:
             git rev-parse HEAD | tee /tmp/bookroom-ci-evidence/commit.txt
             git ls-tree -r HEAD | tee /tmp/bookroom-ci-evidence/tracked-tree.txt
             test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
-            python -m compileall -q acceptance bookroom_local_ai 2>&1 | tee /tmp/bookroom-ci-evidence/compile.txt
+            python -m compileall -q acceptance deployment bookroom_local_ai 2>&1 | tee /tmp/bookroom-ci-evidence/compile.txt
             cd bookroom_local_ai
             python -m unittest discover -v 2>&1 | tee /tmp/bookroom-ci-evidence/regression.txt
             grep -Eq 'Ran (13[0-9]|1[4-9][0-9]|[2-9][0-9]{2,}) tests' /tmp/bookroom-ci-evidence/regression.txt
