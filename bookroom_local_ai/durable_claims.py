@@ -1,0 +1,94 @@
+"""Offline durable task claims for a future single-host worker.
+
+No task execution, network calls, GitHub writes, or production integration.
+SQLite provides atomic compare-and-swap ownership and crash-safe expiry.
+"""
+import sqlite3
+import time
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS claims (
+    task_id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    generation INTEGER NOT NULL CHECK (generation > 0),
+    deadline_ms INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('claimed','completed')),
+    result TEXT
+);
+"""
+
+
+class ClaimStore:
+    def __init__(self, filename):
+        self.filename = str(Path(filename))
+        with self._connect() as db:
+            db.executescript(SCHEMA)
+
+    def _connect(self):
+        db = sqlite3.connect(self.filename, timeout=5, isolation_level=None)
+        db.execute("PRAGMA busy_timeout=5000")
+        return db
+
+    @staticmethod
+    def _validate(task_id, owner):
+        if not isinstance(task_id, str) or not 0 < len(task_id) <= 128:
+            raise ValueError("invalid task ID")
+        if not isinstance(owner, str) or not 0 < len(owner) <= 128:
+            raise ValueError("invalid owner")
+
+    def claim(self, task_id, owner, lease_ms, now_ms=None):
+        self._validate(task_id, owner)
+        if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
+            raise ValueError("invalid lease")
+        now = int(time.time() * 1000) if now_ms is None else now_ms
+        if not isinstance(now, int) or isinstance(now, bool) or now < 0:
+            raise ValueError("invalid clock")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT generation, deadline_ms, state FROM claims WHERE task_id=?",
+                             (task_id,)).fetchone()
+            if row is not None and (row[2] == "completed" or row[1] > now):
+                db.rollback()
+                return None
+            generation = row[0] + 1 if row else 1
+            db.execute("""INSERT INTO claims(task_id,owner,generation,deadline_ms,state,result)
+                          VALUES(?,?,?,?,'claimed',NULL)
+                          ON CONFLICT(task_id) DO UPDATE SET owner=excluded.owner,
+                          generation=excluded.generation, deadline_ms=excluded.deadline_ms,
+                          state='claimed', result=NULL""",
+                       (task_id, owner, generation, now + lease_ms))
+            db.commit()
+            return generation
+
+    def renew(self, task_id, owner, generation, lease_ms, now_ms=None):
+        self._validate(task_id, owner)
+        if not isinstance(generation, int) or isinstance(generation, bool) or generation < 1:
+            raise ValueError("invalid generation")
+        if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
+            raise ValueError("invalid lease")
+        now = int(time.time() * 1000) if now_ms is None else now_ms
+        with self._connect() as db:
+            cursor = db.execute("""UPDATE claims SET deadline_ms=?
+                WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
+                AND deadline_ms>?""", (now + lease_ms, task_id, owner, generation, now))
+            return cursor.rowcount == 1
+
+    def complete(self, task_id, owner, generation, result, now_ms=None):
+        self._validate(task_id, owner)
+        if not isinstance(generation, int) or isinstance(generation, bool) or generation < 1:
+            raise ValueError("invalid generation")
+        if not isinstance(result, str) or len(result.encode("utf-8")) > 65536:
+            raise ValueError("invalid result")
+        now = int(time.time() * 1000) if now_ms is None else now_ms
+        with self._connect() as db:
+            cursor = db.execute("""UPDATE claims SET state='completed', result=?
+                WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
+                AND deadline_ms>?""", (result, task_id, owner, generation, now))
+            return cursor.rowcount == 1
+
+    def status(self, task_id):
+        with self._connect() as db:
+            row = db.execute("""SELECT owner,generation,deadline_ms,state,result
+                                FROM claims WHERE task_id=?""", (task_id,)).fetchone()
+            return dict(zip(("owner","generation","deadline_ms","state","result"), row)) if row else None
