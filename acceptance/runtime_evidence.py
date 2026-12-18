@@ -73,7 +73,13 @@ def inspect(project):
         if len({net['NetworkID'] for net in networks.values()}) != len(networks):
             raise RuntimeError('distinct Compose network names share one network identity')
         for net in networks.values():
-            n = docker_json('network', 'inspect', net['NetworkID'])[0]
+            network_id = net.get('NetworkID')
+            if not network_id:
+                raise RuntimeError('missing Docker network identity')
+            inspected_networks = docker_json('network', 'inspect', network_id)
+            if len(inspected_networks) != 1:
+                raise RuntimeError('expected exactly one inspected Docker network')
+            n = inspected_networks[0]
             if n.get('Id') != net['NetworkID']:
                 raise RuntimeError('network inspection identity mismatch')
             if not n.get('Internal') or n.get('Driver') != 'bridge':
