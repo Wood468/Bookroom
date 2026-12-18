@@ -14,18 +14,28 @@ The Docker networks are declared internal and no ports are published, but **real
 
 ## Runtime acceptance when independently authorised
 
+Only use an independently inspected, isolated disposable Docker daemon and a publisher-verified image digest. This procedure is documentation, **not** an instruction to run on production or the Lenovo.
+
 ```sh
-# Obtain and independently verify a trusted Python OCI digest first.
-export BOOKROOM_PYTHON_DIGEST='<verified 64-character digest>'
+export BOOKROOM_PYTHON_DIGEST='<independently verified manifest digest>'
 export BOOKROOM_RELAY_TOKEN="$(openssl rand -hex 32)"
-# Only after independently verifying an isolated disposable Docker daemon:
+# Set this only after independently verifying the disposable daemon:
 export BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES
+PROJECT=bookroom-acceptance-disposable1
 python acceptance/security_preflight.py
-docker compose -f acceptance/compose.yaml config --quiet
-docker compose -f acceptance/compose.yaml up --abort-on-container-exit --exit-code-from probe
-docker compose -f acceptance/compose.yaml down --remove-orphans
+docker compose -p "$PROJECT" -f acceptance/compose.yaml config --quiet
+# Detached mode retains running relay/upstream after probe exits.
+docker compose -p "$PROJECT" -f acceptance/compose.yaml up -d
+docker compose -p "$PROJECT" -f acceptance/compose.yaml ps -a
+docker compose -p "$PROJECT" -f acceptance/compose.yaml logs probe
+# Run only after the probe has exited; collector requires exit code 0.
+python acceptance/runtime_evidence.py "$PROJECT"
+# Explicitly inspect evidence before teardown; no automatic production approval.
+docker compose -p "$PROJECT" -f acceptance/compose.yaml down --remove-orphans
 unset BOOKROOM_RELAY_TOKEN BOOKROOM_PYTHON_DIGEST BOOKROOM_DISPOSABLE_DAEMON_VERIFIED
 ```
+
+Do not run `down` before collecting evidence. Do not use `up --abort-on-container-exit` for this procedure: it stops the relay and upstream when the probe finishes, defeating lifecycle verification. A failed command requires deliberate, safe cleanup on the **disposable daemon only**.
 
 Passing the probe does not approve production startup. The unconditional entrypoint hold remains. Runtime failure/restart, OCI provenance, actual isolation and crash recovery require independent acceptance evidence.
 
