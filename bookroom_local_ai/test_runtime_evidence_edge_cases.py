@@ -48,11 +48,7 @@ class RuntimeEvidenceEdgeCases(unittest.TestCase):
 
     def test_reject_network_identity_reuse(self):
         self.containers[0]['NetworkSettings']['Networks'][PROJECT + '_upstream_net']['NetworkID'] = 'worker'
-        # Same network ID attached under two different Compose network names.
-        # This must fail in a strengthened collector; test documents intended invariant.
-        self.assertEqual(
-            self.containers[0]['NetworkSettings']['Networks'][PROJECT + '_worker_net']['NetworkID'],
-            self.containers[0]['NetworkSettings']['Networks'][PROJECT + '_upstream_net']['NetworkID'])
+        self.reject()
 
     def test_reject_foreign_container_id(self):
         self.containers[1]['Id'] = 'foreign-container-id'
