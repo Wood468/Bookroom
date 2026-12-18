@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 FILES = ('commit.txt', 'tracked-tree.txt', 'compile.txt', 'regression.txt')
-LINE = re.compile(r'^([a-f0-9]{64})  ([a-z-]+\\.txt)$')
-COUNT = re.compile(r'Ran (\\d+) tests')
+LINE = re.compile(r'^([a-f0-9]{64})  ([a-z-]+\.txt)$')
+COUNT = re.compile(r'Ran (\d+) tests')
 
 def verify(folder, expected_sha, minimum=94):
     folder = Path(folder)
@@ -31,7 +31,7 @@ def verify(folder, expected_sha, minimum=94):
         raise ValueError('missing tracked source tree')
     log = (folder / 'regression.txt').read_text()
     counts = COUNT.findall(log)
-    if len(counts) != 1 or int(counts[0]) < minimum or '\\nOK\\n' not in log:
+    if len(counts) != 1 or int(counts[0]) < minimum or '\nOK\n' not in log:
         raise ValueError('regression result missing or below threshold')
     return {'commit': expected_sha, 'tests': int(counts[0]), 'sha256_verified': True}
 
