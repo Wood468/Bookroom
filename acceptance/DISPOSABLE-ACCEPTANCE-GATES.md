@@ -1,0 +1,32 @@
+# Disposable acceptance gates (no production access)
+
+This is an operator-reviewed plan, **not** permission to execute. Bookroom's unconditional startup hold remains in force. Do not run against Lenovo, Home Assistant, production Ollama, or a daemon containing unrelated containers. No paid API fallback.
+
+## Gate A — source and CI provenance
+
+1. Use a fresh checkout of the public repository at an explicit full commit SHA. Compare `git rev-parse HEAD` to `CIRCLE_SHA1` and archive `git ls-tree -r HEAD`.
+2. Inspect CircleCI's **offline-regression** artifacts (`commit.txt`, `tracked-tree.txt`, `compile.txt`, `regression.txt`). A green GitHub status alone does not establish artifact retention or content.
+3. Verify the public test count and all successful test cases from the artifact. Do not use the recovered workspace as a substitute for a public checkout.
+4. Verify the original startup hold in `bookroom_local_ai/entrypoint.py` and confirm the Compose project is synthetic-only.
+
+## Gate B — independently disposable Docker daemon
+
+1. Provision a fresh, dedicated Docker daemon or disposable VM with no production credentials, files, networks, or containers. Record host/daemon identity, Docker and Compose versions, daemon context, and existing containers/networks *before* any operation.
+2. Never use the default Docker context without confirming it points to the disposable daemon. Treat `BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES` as a human attestation, not a security boundary.
+3. Obtain and independently verify a platform-compatible OCI image digest from its trusted publisher. Do not invent a digest or assume a local image tag proves provenance.
+4. Generate a disposable 32-byte relay token, never commit it, never include it in logs or archived evidence.
+5. Run `acceptance/security_preflight.py` and review `docker compose config` on the isolated daemon. Confirm exactly three synthetic services, internal-only networks, no published ports, read-only roots and mounts, dropped capabilities, and no-new-privileges.
+
+## Gate C — runtime and evidence
+
+1. Only after Gates A and B are satisfied, start the **synthetic acceptance Compose project**, never the production entrypoint.
+2. Collect synthetic probe exit status and logs, run `acceptance/runtime_evidence.py` while relay and synthetic upstream are still running, and archive the metadata and active network-isolation probe results.
+3. Verify the collector matches full container IDs and network IDs to the dedicated Compose project. Confirm the expected image IDs, image digest provenance, read-only mounts, absence of Docker socket, exact network topology, no host port publication, and no host namespace sharing.
+4. Active egress probes and metadata are complementary, not proof of absolute network isolation. Independently examine daemon firewall/forwarding rules and confirm the test cannot reach the host or public network.
+5. Stop and remove **only** the disposable project and inspect for remaining resources. Preserve evidence and document failures. Do not touch any other Docker resources.
+
+## Unresolved blockers
+
+- Two recovered/public source differences remain under review: `acceptance/runtime_evidence.py` and `bookroom_local_ai/test_runtime_evidence_full.py`. The public versions are the source of truth pending an exact checkout.
+- CircleCI reports a passing regression status, but artifact bytes have not been independently retrieved in this session.
+- No disposable Docker daemon has been independently verified or used.
