@@ -50,6 +50,18 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
     def test_reject_bad_project(self):
         with self.assertRaises(ValueError):runtime_evidence.inspect('bookroom-acceptance-../../bad')
+    def test_reject_published_network_port(self):
+        self.containers[0]['NetworkSettings']['Ports']={'8766/tcp':[{'HostIp':'0.0.0.0','HostPort':'8766'}]}
+        with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+    def test_reject_publish_all_ports(self):
+        self.containers[0]['HostConfig']['PublishAllPorts']=True
+        with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+    def test_reject_docker_socket_bind_metadata(self):
+        self.containers[0]['HostConfig']['Binds']=['/var/run/docker.sock:/run/hidden:ro']
+        with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+    def test_reject_duplicate_service(self):
+        self.containers[2]['Config']['Labels']['com.docker.compose.service']='relay'
+        with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
     def test_reject_socket_mount(self):
         self.containers[0]['Mounts'][0]['Source']='/var/run/docker.sock'
         with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
