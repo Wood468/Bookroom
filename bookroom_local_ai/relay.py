@@ -8,8 +8,8 @@ import json
 import os
 import re
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from gateway import NoRedirect, strict_json
+from http.server import BaseHTTPRequestHandler
+from gateway import BoundedServer, NoRedirect, strict_json
 from model_config import ALLOWED_MODELS
 from relay_response import validate_response
 
@@ -41,6 +41,10 @@ def relay_payload(value):
 class RelayHandler(BaseHTTPRequestHandler):
     server_version = 'BookroomRelay'
     sys_version = ''
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
 
     def respond(self, status, payload):
         body = json.dumps(payload).encode()
@@ -93,7 +97,7 @@ def main():
     token = os.environ.get('BOOKROOM_RELAY_TOKEN', '')
     if re.fullmatch(r'[0-9a-f]{64}', token) is None:
         raise SystemExit('Relay token must be independently provisioned')
-    server = ThreadingHTTPServer(('0.0.0.0', 8766), RelayHandler)
+    server = BoundedServer(('0.0.0.0', 8766), RelayHandler)
     server.relay_token = token
     server.serve_forever()
 
