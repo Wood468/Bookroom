@@ -69,6 +69,8 @@ def inspect(project):
             raise RuntimeError('unexpected network topology')
         for net in networks.values():
             n = docker_json('network', 'inspect', net['NetworkID'])[0]
+            if n.get('Id') != net['NetworkID']:
+                raise RuntimeError('network inspection identity mismatch')
             if not n.get('Internal') or n.get('Driver') != 'bridge':
                 raise RuntimeError('non-internal or non-bridge network')
             if n.get('Labels', {}).get('com.docker.compose.project') != project:
