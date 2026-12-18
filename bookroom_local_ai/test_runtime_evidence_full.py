@@ -27,7 +27,7 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
         self.env.start();self.addCleanup(self.env.stop)
         self.ps=patch.object(runtime_evidence.subprocess,'run')
         self.run=self.ps.start();self.addCleanup(self.ps.stop)
-        self.run.return_value.stdout=''.join(c['Id']+'\\n' for c in self.containers)
+        self.run.return_value.stdout=''.join(c['Id']+'\n' for c in self.containers)
         self.dj=patch.object(runtime_evidence,'docker_json',side_effect=self.fake_docker)
         self.dj.start();self.addCleanup(self.dj.stop)
     def fake_docker(self,*args):
