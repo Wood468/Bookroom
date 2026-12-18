@@ -33,10 +33,20 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
     def fake_docker(self,*args):
         if args[0]=='inspect': return self.containers
         if args[:2]==('network','inspect'):
-            return [{'Internal':True,'Driver':'bridge','Labels':{'com.docker.compose.project':PROJECT}}]
+            return [{'Id':args[2], 'Internal':True,'Driver':'bridge','Labels':{'com.docker.compose.project':PROJECT}}]
         raise AssertionError(args)
     def test_valid_metadata(self):
         self.assertEqual(len(runtime_evidence.inspect(PROJECT)['containers']),3)
+    def test_reject_network_inspection_identity_mismatch(self):
+        original=self.fake_docker
+        def mismatch(*args):
+            if args[:2]==('network','inspect'):
+                return [{'Id':'wrong-network-id','Internal':True,'Driver':'bridge','Labels':{'com.docker.compose.project':PROJECT}}]
+            return original(*args)
+        self.dj.stop()
+        with patch.object(runtime_evidence,'docker_json',side_effect=mismatch):
+            with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+        self.dj.start()
     def test_reject_inspection_identity_mismatch(self):
         self.containers[0]['Id']='wrong-container-id'
         with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
