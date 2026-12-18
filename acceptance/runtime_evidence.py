@@ -29,6 +29,9 @@ def inspect(project):
         raise RuntimeError('container inspection count mismatch')
     if {c.get('Id') for c in containers} != set(ids):
         raise RuntimeError('inspected container identities differ from Compose project query')
+    image_ids = {c.get('Image') for c in containers}
+    if len(image_ids) != 1 or not all(re.fullmatch(r'sha256:[a-f0-9]{64}', str(i)) for i in image_ids):
+        raise RuntimeError('synthetic containers must share one immutable image identity')
     seen_services = set()
     evidence = []
     for c in containers:
