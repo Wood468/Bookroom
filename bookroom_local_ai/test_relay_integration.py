@@ -42,6 +42,15 @@ class LoopbackRelayIntegration(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             return exc.code, json.load(exc)
 
+    def test_production_relay_has_bounded_worker_pool(self):
+        self.assertEqual(relay.BoundedServer.slots._value, 8)
+        self.assertIn('settimeout', relay.RelayHandler.setup.__code__.co_names)
+
+    def test_malformed_model_type_rejected(self):
+        payload = inference_payload('benchmark', 'synthetic', TASKS)
+        payload['model'] = []
+        self.assertEqual(self.send('a' * 64, payload)[0], 502)
+
     def test_valid_authenticated_synthetic_response(self):
         status, result = self.send('a' * 64)
         self.assertEqual(status, 200)
