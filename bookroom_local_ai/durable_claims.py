@@ -4,6 +4,7 @@ No task execution, network calls, GitHub writes, or production integration.
 SQLite provides atomic compare-and-swap ownership and crash-safe expiry.
 """
 import sqlite3
+import re
 import time
 from pathlib import Path
 
@@ -24,6 +25,10 @@ class ClaimStore:
         self.filename = str(Path(filename))
         with self._connect() as db:
             db.executescript(SCHEMA)
+            db.execute("""CREATE TABLE IF NOT EXISTS task_bindings (
+                task_id TEXT PRIMARY KEY, digest TEXT NOT NULL
+                CHECK (length(digest)=64),
+                FOREIGN KEY(task_id) REFERENCES claims(task_id))""")
 
     def _connect(self):
         db = sqlite3.connect(self.filename, timeout=5, isolation_level=None)
@@ -37,15 +42,24 @@ class ClaimStore:
         if not isinstance(owner, str) or not 0 < len(owner) <= 128 or any(ord(c) < 32 for c in owner):
             raise ValueError("invalid owner")
 
-    def claim(self, task_id, owner, lease_ms, now_ms=None):
+    def claim(self, task_id, owner, lease_ms, now_ms=None, task_digest=None):
         self._validate(task_id, owner)
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
         now = self._clock(now_ms)
+        if task_digest is not None and (not isinstance(task_digest, str) or
+                re.fullmatch(r"[0-9a-f]{64}", task_digest) is None):
+            raise ValueError("invalid task digest")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT generation, deadline_ms, state FROM claims WHERE task_id=?",
                              (task_id,)).fetchone()
+            binding = db.execute("SELECT digest FROM task_bindings WHERE task_id=?",
+                                 (task_id,)).fetchone()
+            if binding is not None and binding[0] != task_digest:
+                raise ValueError("task identity mismatch")
+            if row is not None and binding is None and task_digest is not None:
+                raise ValueError("legacy unbound task ID cannot be reused")
             if row is not None and (row[2] == "completed" or row[1] > now):
                 db.rollback()
                 return None
@@ -56,6 +70,9 @@ class ClaimStore:
                           generation=excluded.generation, deadline_ms=excluded.deadline_ms,
                           state='claimed', result=NULL""",
                        (task_id, owner, generation, now + lease_ms))
+            if row is None and task_digest is not None:
+                db.execute("INSERT INTO task_bindings(task_id,digest) VALUES(?,?)",
+                           (task_id, task_digest))
             db.commit()
             return generation
 
