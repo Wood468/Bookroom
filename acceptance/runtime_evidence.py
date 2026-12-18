@@ -37,6 +37,13 @@ def inspect(project):
         if service not in ('relay', 'ollama', 'probe') or service in seen_services:
             raise RuntimeError('unexpected or duplicate service')
         seen_services.add(service)
+        state = c.get('State') or {}
+        if state.get('Status') not in ('running', 'exited'):
+            raise RuntimeError('container has unexpected lifecycle state')
+        if service in ('relay', 'ollama') and state.get('Status') != 'running':
+            raise RuntimeError('relay or synthetic upstream not running')
+        if service == 'probe' and state.get('Status') == 'exited' and state.get('ExitCode') != 0:
+            raise RuntimeError('disposable probe failed')
         host = c['HostConfig']
         if host.get('Privileged') or host.get('NetworkMode') == 'host' or host.get('PidMode') == 'host':
             raise RuntimeError('unsafe host privilege or namespace')
