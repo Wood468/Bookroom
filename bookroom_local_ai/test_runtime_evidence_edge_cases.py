@@ -50,6 +50,18 @@ class RuntimeEvidenceEdgeCases(unittest.TestCase):
         self.containers[0]['NetworkSettings']['Networks'][PROJECT + '_upstream_net']['NetworkID'] = 'worker'
         self.reject()
 
+    def test_reject_mixed_runtime_images(self):
+        self.containers[1]['Image'] = 'sha256:' + 'b' * 64
+        self.reject()
+
+    def test_reject_unpinned_runtime_image_identity(self):
+        self.containers[1]['Image'] = 'python:3.12'
+        self.reject()
+
+    def test_reject_missing_runtime_image_identity(self):
+        self.containers[0]['Image'] = None
+        self.reject()
+
     def test_reject_foreign_container_id(self):
         self.containers[1]['Id'] = 'foreign-container-id'
         self.reject()
