@@ -1,0 +1,51 @@
+# Disposable, synthetic-only acceptance. NEVER use as a production deployment.
+# No published ports. Both networks are Docker-internal.
+services:
+  relay:
+    image: python:3.12-slim
+    command: python -u /app/relay.py
+    working_dir: /app
+    volumes:
+      - ../bookroom_local_ai:/app:ro
+    environment:
+      BOOKROOM_RELAY_TOKEN: ${BOOKROOM_RELAY_TOKEN:?Provision a disposable 64-hex token}
+    networks: [worker_net, upstream_net]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+  ollama:
+    image: python:3.12-slim
+    command: python -u /app/synthetic_ollama.py
+    working_dir: /app
+    volumes:
+      - ../bookroom_local_ai:/app:ro
+    networks:
+      upstream_net:
+        aliases: [ollama]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+  probe:
+    image: python:3.12-slim
+    command: python -u /app/acceptance_probe.py
+    working_dir: /app
+    volumes:
+      - ../bookroom_local_ai:/app:ro
+    environment:
+      BOOKROOM_RELAY_TOKEN: ${BOOKROOM_RELAY_TOKEN:?Provision a disposable 64-hex token}
+    networks: [worker_net]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: [relay, ollama]
+    pids_limit: 64
+    mem_limit: 128m
+networks:
+  worker_net:
+    internal: true
+  upstream_net:
+    internal: true
