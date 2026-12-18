@@ -49,6 +49,8 @@ def inspect(project):
             raise RuntimeError('unsafe host privilege or namespace')
         if not host.get('ReadonlyRootfs') or 'ALL' not in (host.get('CapDrop') or []):
             raise RuntimeError('missing rootfs or capability restrictions')
+        if 'no-new-privileges:true' not in (host.get('SecurityOpt') or []):
+            raise RuntimeError('no-new-privileges not enforced')
         if host.get('PortBindings') or any(v for v in (c.get('NetworkSettings', {}).get('Ports') or {}).values()):
             raise RuntimeError('published port bindings')
         if host.get('PublishAllPorts'):
