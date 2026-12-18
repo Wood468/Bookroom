@@ -27,7 +27,7 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
         self.env.start();self.addCleanup(self.env.stop)
         self.ps=patch.object(runtime_evidence.subprocess,'run')
         self.run=self.ps.start();self.addCleanup(self.ps.stop)
-        self.run.return_value.stdout='one\ntwo\nthree\n'
+        self.run.return_value.stdout=''.join(c['Id']+'\\n' for c in self.containers)
         self.dj=patch.object(runtime_evidence,'docker_json',side_effect=self.fake_docker)
         self.dj.start();self.addCleanup(self.dj.stop)
     def fake_docker(self,*args):
@@ -37,6 +37,9 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
         raise AssertionError(args)
     def test_valid_metadata(self):
         self.assertEqual(len(runtime_evidence.inspect(PROJECT)['containers']),3)
+    def test_reject_inspection_identity_mismatch(self):
+        self.containers[0]['Id']='wrong-container-id'
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
     def test_reject_stopped_relay(self):
         self.containers[0]['State']['Status']='exited'
         with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
