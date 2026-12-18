@@ -64,7 +64,7 @@ class RuntimeEvidenceEdgeCases(unittest.TestCase):
 
     def test_reject_missing_network_identity(self):
         self.containers[0]['NetworkSettings']['Networks'][PROJECT + '_worker_net'].pop('NetworkID')
-        with self.assertRaises((KeyError, RuntimeError)):
+        with self.assertRaises(RuntimeError):
             runtime_evidence.inspect(PROJECT)
 
     def test_reject_network_inspect_empty_result(self):
@@ -75,7 +75,7 @@ class RuntimeEvidenceEdgeCases(unittest.TestCase):
             return original(*args)
         self.dj.stop()
         with patch.object(runtime_evidence, 'docker_json', side_effect=empty_network):
-            with self.assertRaises((IndexError, RuntimeError)):
+            with self.assertRaises(RuntimeError):
                 runtime_evidence.inspect(PROJECT)
         self.dj.start()
 
