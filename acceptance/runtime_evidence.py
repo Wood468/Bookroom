@@ -42,8 +42,12 @@ def inspect(project):
             raise RuntimeError('unsafe host privilege or namespace')
         if not host.get('ReadonlyRootfs') or 'ALL' not in (host.get('CapDrop') or []):
             raise RuntimeError('missing rootfs or capability restrictions')
-        if host.get('PortBindings'):
+        if host.get('PortBindings') or any(v for v in (c.get('NetworkSettings', {}).get('Ports') or {}).values()):
             raise RuntimeError('published port bindings')
+        if host.get('PublishAllPorts'):
+            raise RuntimeError('publish-all-ports enabled')
+        if host.get('Binds') and any('docker.sock' in str(b) for b in host['Binds']):
+            raise RuntimeError('Docker socket bind')
         if any(m.get('RW') or 'docker.sock' in m.get('Source', '') or
                'docker.sock' in m.get('Destination', '') for m in c.get('Mounts', [])):
             raise RuntimeError('unsafe writable mount or Docker socket')
