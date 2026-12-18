@@ -70,6 +70,8 @@ def inspect(project):
                           'ollama': {'upstream_net'}, 'probe': {'worker_net'}}[service]
         if {name.removeprefix(project + '_') for name in networks} != expected_names:
             raise RuntimeError('unexpected network topology')
+        if any(not net.get('NetworkID') for net in networks.values()):
+            raise RuntimeError('missing Docker network identity')
         if len({net['NetworkID'] for net in networks.values()}) != len(networks):
             raise RuntimeError('distinct Compose network names share one network identity')
         for net in networks.values():
