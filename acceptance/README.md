@@ -135,3 +135,51 @@ and approvals atomically. A rollback to an earlier database can remove replay
 history: no production rollout, storage restore or key rotation is approved.
 No defence against a compromised same-UID process or privileged host is
 claimed. The entrypoint hold remains unconditional.
+
+## Public-key approval and immutable GitHub task intake
+
+The previous HMAC lifecycle remains an offline test primitive. The new
+`approval_authority.py` / `github_delegation.py` path separates an offline
+Ed25519 signing authority from workers that possess **only** a pinned public
+key and fingerprint. OpenSSL with Ed25519 support is required; private
+signing keys are 0600 owner-only files and are never supplied to the worker.
+Human approval must precede issuance. No production signing key or token
+was provisioned.
+
+The reader in `github_intake.py` is explicitly called, read-only, no redirects
+or proxies, fixed to Wood468/Bookroom and `bookroom_tasks/<id>.json` at a full
+commit SHA. It requires a separately provisioned restricted read-only GitHub
+token and independently approved blob SHA. It validates Git blob bytes,
+JSON schema, path, ID and source-bound digest before admitting a task.
+The approval ticket binds that same origin, worker, authority, validity
+window and nonce. The task remains a bounded review, not a command or
+repository change. The existing persistent admission fence consumes the
+nonce atomically. There is no poller, publishing, GitHub write, live
+integration or release-hold bypass. Transport tests use synthetic fixtures.
+
+## Disposable state backup and rollback guard
+
+`state_backup.py` creates a private, exclusive SQLite online backup from
+provisioned disposable state. It includes claims, results, digest bindings
+and the consumed approval ledger in one consistent snapshot. It verifies
+SQLite integrity and foreign keys and produces a database SHA-256 and
+canonical logical state digest. Retain the manifest hash **and latest
+logical-state digest** independently of the database, in trusted storage.
+Verification requires both independent pins and rejects an older state
+even if its old manifest is valid. No automatic restore or overwrite is
+implemented. Backups here are unencrypted disposable artifacts: never use
+them for production or confidential data. A stale/replaced external pin
+does not protect against rollback; independent current records are essential.
+
+## Qwen3 4B benchmark preparation
+
+`benchmark_qwen3.py` defines four bounded synthetic cases (benchmark,
+author, series, development review) with one warmup and three measured
+repetitions each. It validates output schemas, reports actual measured
+wall time separately from model generation counters, and records median,
+nearest-rank p95 and tokens/second when generation metadata exists.
+It requires an explicit evaluator and disposable attestation; there is no
+default network/model route. Label all fixture output as synthetic.
+A real run must independently verify model identity and runtime isolation,
+and a human must review semantic review-task quality. No real Qwen3
+performance measurements have been collected.
