@@ -1,13 +1,16 @@
-"""Fail-closed offline checks for disposable Compose acceptance configuration.
+"""Offline allowlist for the reviewed synthetic Compose template.
 
-Not a substitute for independent Docker daemon and network inspection.
+This checks source identity, not effective Compose configuration or daemon identity.
+Any template change requires independent review and a new pinned digest.
 """
+import hashlib
 import os
 import re
 from pathlib import Path
 
 DIGEST = re.compile(r'^[a-f0-9]{64}$')
 TOKEN = re.compile(r'^[a-f0-9]{64}$')
+COMPOSE_SHA256 = '53718f9d93ea60b29c1f99f96d502b455efc1ccd633caee50f349c509cc27833'
 
 
 def validate_env(env):
@@ -23,23 +26,14 @@ def validate_env(env):
 
 
 def validate_compose(source):
-    if source.count('image: python@sha256:${BOOKROOM_PYTHON_DIGEST:') != 3:
-        raise ValueError('all three images must be digest pinned')
-    if source.count('internal: true') != 2:
-        raise ValueError('two internal networks required')
-    for forbidden in ('privileged: true', 'network_mode: host', 'pid: host',
-                      'docker.sock', 'ports:', 'extra_hosts:', 'external: true'):
-        if forbidden in source:
-            raise ValueError('unsafe Compose directive: ' + forbidden)
-    if (source.count('read_only: true') != 3 or source.count('cap_drop: [ALL]') != 3
-            or source.count('security_opt: [no-new-privileges:true]') != 3):
-        raise ValueError('container restrictions missing')
+    if hashlib.sha256(source.encode('utf-8')).hexdigest() != COMPOSE_SHA256:
+        raise ValueError('Compose template differs from reviewed synthetic policy')
     return True
 
 
 def main():
     validate_env(os.environ)
-    validate_compose(Path(__file__).with_name('compose.yaml').read_text())
+    validate_compose(Path(__file__).with_name('compose.yaml').read_bytes().decode('utf-8'))
     print('Static preflight passed; independent daemon/network checks still required')
 
 
