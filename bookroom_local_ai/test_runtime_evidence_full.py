@@ -16,7 +16,7 @@ def fixture(service):
     return {'Id':service*16,'Image':'sha256:'+'a'*64,
             'State':{'Status':'exited' if service=='probe' else 'running','ExitCode':0},
             'Config':{'Labels':{'com.docker.compose.project':PROJECT,'com.docker.compose.service':service}},
-            'HostConfig':{'Privileged':False,'NetworkMode':'bridge','PidMode':'','ReadonlyRootfs':True,'CapDrop':['ALL'],'PortBindings':{}},
+            'HostConfig':{'Privileged':False,'NetworkMode':'bridge','PidMode':'','ReadonlyRootfs':True,'CapDrop':['ALL'],'SecurityOpt':['no-new-privileges:true'],'PortBindings':{}},
             'Mounts':[{'Source':'/tmp/disposable','Destination':'/app','RW':False}],
             'NetworkSettings':{'Networks':nets}}
 
@@ -51,6 +51,9 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
         self.assertEqual(len(runtime_evidence.inspect(PROJECT)['containers']),3)
     def test_reject_uncreated_container(self):
         self.containers[1]['State']['Status']='created'
+        with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
+    def test_reject_missing_no_new_privileges(self):
+        self.containers[0]['HostConfig']['SecurityOpt']=[]
         with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
     def test_reject_writable_mount(self):
         self.containers[0]['Mounts'][0]['RW']=True
