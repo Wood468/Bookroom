@@ -12,6 +12,7 @@ jobs:
             mkdir -p /tmp/bookroom-ci-evidence
             git rev-parse HEAD | tee /tmp/bookroom-ci-evidence/commit.txt
             test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
+            python -m compileall -q acceptance bookroom_local_ai 2>&1 | tee /tmp/bookroom-ci-evidence/compile.txt
             cd bookroom_local_ai
             python -m unittest discover -v 2>&1 | tee /tmp/bookroom-ci-evidence/regression.txt
       - store_artifacts:
