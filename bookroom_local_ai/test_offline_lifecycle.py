@@ -9,7 +9,7 @@ class FakeStore:
         self.claimed = False
         self.result = None
 
-    def claim(self, task_id, owner, lease_ms, now_ms=None):
+    def claim(self, task_id, owner, lease_ms, now_ms=None, task_digest=None):
         if self.claimed:
             return None
         self.claimed = True
