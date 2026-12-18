@@ -31,7 +31,8 @@ def validate_compose(source):
                       'docker.sock', 'ports:', 'extra_hosts:', 'external: true'):
         if forbidden in source:
             raise ValueError('unsafe Compose directive: ' + forbidden)
-    if source.count('read_only: true') != 3 or source.count('cap_drop: [ALL]') != 3:
+    if (source.count('read_only: true') != 3 or source.count('cap_drop: [ALL]') != 3
+            or source.count('security_opt: [no-new-privileges:true]') != 3):
         raise ValueError('container restrictions missing')
     return True
 
