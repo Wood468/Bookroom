@@ -30,6 +30,11 @@ class ClaimStore:
                 task_id TEXT PRIMARY KEY, digest TEXT NOT NULL
                 CHECK (length(digest)=64),
                 FOREIGN KEY(task_id) REFERENCES claims(task_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS approval_nonces (
+                nonce TEXT PRIMARY KEY, task_id TEXT NOT NULL,
+                digest TEXT NOT NULL, owner TEXT NOT NULL, consumed_ms INTEGER NOT NULL,
+                FOREIGN KEY(task_id) REFERENCES claims(task_id))""")
+            db.execute("CREATE INDEX IF NOT EXISTS approval_task_lookup ON approval_nonces(task_id)")
 
     def _connect(self):
         db = sqlite3.connect(self.filename, timeout=5, isolation_level=None)
@@ -44,20 +49,52 @@ class ClaimStore:
         if not isinstance(owner, str) or not 0 < len(owner) <= 128 or any(ord(c) < 32 for c in owner):
             raise ValueError("invalid owner")
 
-    def claim(self, task_id, owner, lease_ms, now_ms=None, task_digest=None):
+    def claim(self, task_id, owner, lease_ms, now_ms=None, task_digest=None,
+              *, approval=None):
+        """Trusted internal primitive; approval fields must already be authenticated.
+
+        A successful approved claim and nonce consumption commit atomically.
+        The low-level unapproved claim API remains for offline tests only.
+        """
         self._validate(task_id, owner)
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
         if task_digest is not None and (not isinstance(task_digest, str) or
                 re.fullmatch(r"[0-9a-f]{64}", task_digest) is None):
             raise ValueError("invalid task digest")
+        if approval is not None:
+            if (not isinstance(approval, tuple) or len(approval) != 3 or task_digest is None
+                    or not isinstance(approval[0], str)
+                    or re.fullmatch(r"[0-9a-f]{64}", approval[0]) is None):
+                raise ValueError("invalid verified approval fields")
+            nonce, issued, expires = approval
+            if type(issued) is not int or type(expires) is not int:
+                raise ValueError("invalid approval clock")
+            self._clock(issued)
+            self._clock(expires)
+            if not 0 < expires - issued <= 300000:
+                raise ValueError("invalid approval validity window")
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             now = self._clock(now_ms)
+            if approval is not None:
+                if not issued <= now < expires:
+                    raise ValueError("approval outside validity window")
+                if db.execute("SELECT 1 FROM approval_nonces WHERE nonce=?", (nonce,)).fetchone():
+                    raise ValueError("approval replay rejected")
             row = db.execute("SELECT generation, deadline_ms, state FROM claims WHERE task_id=?",
                              (task_id,)).fetchone()
             binding = db.execute("SELECT digest FROM task_bindings WHERE task_id=?",
                                  (task_id,)).fetchone()
+            # Never downgrade a task that has been admitted by an approval.
+            # Nor silently upgrade an existing unsigned identity into the
+            # approved lifecycle, even if its digest happens to match.
+            if row is not None:
+                previously_approved = db.execute(
+                    "SELECT 1 FROM approval_nonces WHERE task_id=? LIMIT 1", (task_id,)
+                ).fetchone() is not None
+                if previously_approved != (approval is not None):
+                    raise ValueError("task approval policy mismatch")
             if binding is not None and binding[0] != task_digest:
                 raise ValueError("task identity mismatch")
             if row is not None and binding is None and task_digest is not None:
@@ -75,6 +112,9 @@ class ClaimStore:
             if row is None and task_digest is not None:
                 db.execute("INSERT INTO task_bindings(task_id,digest) VALUES(?,?)",
                            (task_id, task_digest))
+            if approval is not None:
+                db.execute("INSERT INTO approval_nonces VALUES(?,?,?,?,?)",
+                           (nonce, task_id, task_digest, owner, now))
             db.commit()
             return generation
 

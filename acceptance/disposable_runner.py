@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 from security_preflight import validate_env, validate_compose
 from validate_effective_compose import validate_resolved, COMMANDS
 from runtime_evidence import PROJECT
+from runtime_manifest import read_key, seal, HEX
 
 HERE = Path(__file__).resolve().parent
 CONTEXT = re.compile(r"bookroom-disposable-[a-z0-9-]{1,40}")
@@ -241,14 +242,21 @@ def main():
     parser.add_argument("--daemon-id", required=True)
     parser.add_argument("--project", required=True)
     parser.add_argument("--execute-synthetic", action="store_true")
+    parser.add_argument("--run-id", help="separately recorded 32-byte hex challenge")
+    parser.add_argument("--evidence-key-file", help="independent operator-only 0600 hexadecimal key file")
     args = parser.parse_args()
     verify_checkout(HERE.parent, args.commit)
     runner = Runner(args.context, args.socket, args.daemon_id, args.project, os.environ)
     if args.execute_synthetic:
+        if not args.run_id or not HEX.fullmatch(args.run_id) or not args.evidence_key_file:
+            raise ValueError("independent run challenge and evidence key required")
+        key = read_key(args.evidence_key_file)
+        if key.hex() == runner.env["BOOKROOM_RELAY_TOKEN"]:
+            raise ValueError("evidence key must differ from relay token")
         evidence = runner.run()
         verify_checkout(HERE.parent, args.commit)
         evidence["source_commit"] = args.commit
-        print(json.dumps(evidence, indent=2, sort_keys=True))
+        print(json.dumps(seal(evidence, args.run_id, key), indent=2, sort_keys=True))
     else:
         runner.check()
         print("Disposable preflight passed; no containers started")
