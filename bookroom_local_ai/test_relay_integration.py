@@ -51,6 +51,28 @@ class LoopbackRelayIntegration(unittest.TestCase):
     def test_invalid_token_rejected(self):
         self.assertEqual(self.send('b' * 64)[0], 401)
 
+    def test_upstream_failure_and_recovery(self):
+        # Simulates a stopped upstream and its restart without real Ollama.
+        with patch.object(relay, 'UPSTREAM', 'http://127.0.0.1:1/api/chat'):
+            self.assertEqual(self.send('a' * 64)[0], 502)
+        status, result = self.send('a' * 64)
+        self.assertEqual(status, 200)
+        self.assertTrue(result['done'])
+
+    def test_relay_rejects_duplicate_authorization_headers(self):
+        import http.client
+        conn = http.client.HTTPConnection('127.0.0.1', self.relay.server_port, timeout=5)
+        try:
+            conn.putrequest('POST', '/api/chat')
+            conn.putheader('Authorization', 'Bearer ' + 'a' * 64)
+            conn.putheader('Authorization', 'Bearer ' + 'a' * 64)
+            body = json.dumps(inference_payload('benchmark', 'synthetic', TASKS)).encode()
+            conn.putheader('Content-Length', str(len(body)))
+            conn.endheaders(body)
+            self.assertEqual(conn.getresponse().status, 401)
+        finally:
+            conn.close()
+
     def test_tool_call_payload_rejected(self):
         payload = inference_payload('benchmark', 'synthetic', TASKS)
         payload['tools'] = []
