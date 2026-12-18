@@ -2,7 +2,7 @@
 # No published ports. Both networks are Docker-internal.
 services:
   relay:
-    image: python:3.12-slim
+    image: python@sha256:${BOOKROOM_PYTHON_DIGEST:?Provide verified sha256 digest for Python runtime}
     command: python -u /app/relay.py
     working_dir: /app
     volumes:
@@ -16,7 +16,7 @@ services:
     pids_limit: 64
     mem_limit: 128m
   ollama:
-    image: python:3.12-slim
+    image: python@sha256:${BOOKROOM_PYTHON_DIGEST:?Provide verified sha256 digest for Python runtime}
     command: python -u /app/synthetic_ollama.py
     working_dir: /app
     volumes:
@@ -30,7 +30,7 @@ services:
     pids_limit: 64
     mem_limit: 128m
   probe:
-    image: python:3.12-slim
+    image: python@sha256:${BOOKROOM_PYTHON_DIGEST:?Provide verified sha256 digest for Python runtime}
     command: python -u /app/acceptance_probe.py
     working_dir: /app
     volumes:
