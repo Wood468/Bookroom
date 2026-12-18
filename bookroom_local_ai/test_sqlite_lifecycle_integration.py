@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from durable_claims import ClaimStore
-from offline_lifecycle import OfflineLifecycle
+from offline_lifecycle import OfflineLifecycle, task_digest
 
 
 class SQLiteLifecycleIntegration(unittest.TestCase):
@@ -40,7 +40,8 @@ class SQLiteLifecycleIntegration(unittest.TestCase):
     def test_replaced_worker_cannot_commit_stale_result(self):
         def take_over(*_):
             other = ClaimStore(self.path)
-            self.assertEqual(other.claim('synthetic-1', 'replacement', 100, now_ms=1100), 2)
+            self.assertEqual(other.claim('synthetic-1', 'replacement', 100, now_ms=1100,
+                                         task_digest=task_digest(self.task)), 2)
             return {'status': 'stale'}
         original = OfflineLifecycle(ClaimStore(self.path), take_over)
         self.assertEqual(original.run(self.task, 'original', lease_ms=100, now_ms=1000)['state'], 'stale')

@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "acceptance"))
-from validate_effective_compose import validate_resolved
+from validate_effective_compose import validate_resolved, COMMANDS
 
 DIGEST = "a" * 64
 TOKEN = "b" * 64
@@ -18,6 +18,7 @@ def fixture():
     }.items():
         services[name] = {
             "image": "python@sha256:" + DIGEST,
+            "command": COMMANDS[name][:], "working_dir": "/app",
             "read_only": True, "cap_drop": ["ALL"],
             "security_opt": ["no-new-privileges:true"],
             "pids_limit": 64, "mem_limit": 134217728,
@@ -27,6 +28,7 @@ def fixture():
             "environment": ({"BOOKROOM_RELAY_TOKEN": TOKEN}
                             if name != "ollama" else {}),
         }
+    services["probe"]["environment"]["BOOKROOM_DISPOSABLE_DAEMON_VERIFIED"] = "YES"
     return {"services": services, "networks": {
         "worker_net": {"internal": True},
         "upstream_net": {"internal": True},
@@ -52,6 +54,14 @@ class EffectiveComposeTests(unittest.TestCase):
             ("relay", "mem_limit", 0),
             ("relay", "image", "python:latest"),
             ("relay", "entrypoint", ["/bin/sh"]),
+            ("relay", "command", ["sh", "-c", "echo unexpected"]),
+            ("relay", "working_dir", "/tmp"),
+            ("relay", "security_opt", ["no-new-privileges:true", "seccomp:unconfined"]),
+            ("relay", "environment", {"BOOKROOM_RELAY_TOKEN": TOKEN, "UNEXPECTED": "1"}),
+            ("probe", "environment", {"BOOKROOM_RELAY_TOKEN": TOKEN}),
+            ("probe", "use_api_socket", True),
+            ("probe", "post_start", [{"command": "echo unexpected"}]),
+            ("ollama", "env_file", ["/tmp/unexpected"]),
             ("probe", "networks", {"worker_net": None, "upstream_net": None}),
             ("ollama", "environment", {"BOOKROOM_RELAY_TOKEN": TOKEN}),
             ("probe", "volumes", [{"type": "bind", "source": "/tmp/bookroom_local_ai",

@@ -15,7 +15,7 @@ This is an operator-reviewed plan, **not** permission to execute. Bookroom's unc
 2. Never use the default Docker context without confirming it points to the disposable daemon. Treat `BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES` as a human attestation, not a security boundary.
 3. Obtain and independently verify a platform-compatible OCI image digest from its trusted publisher. Do not invent a digest or assume a local image tag proves provenance.
 4. Generate a disposable 32-byte relay token, never commit it, never include it in logs or archived evidence.
-5. Run `acceptance/security_preflight.py` and review `docker compose config` on the isolated daemon. Confirm exactly three synthetic services, internal-only networks, no published ports, read-only roots and mounts, dropped capabilities, and no-new-privileges.
+5. Run `acceptance/security_preflight.py` and pipe `docker compose config --format json` into `python acceptance/validate_effective_compose.py -` on the isolated daemon with pipefail enabled. Do not write the unredacted configuration to an artifact. Confirm exactly three synthetic services, internal-only networks, no published ports, read-only roots and mounts, dropped capabilities, and no-new-privileges.
 
 ## Gate C — runtime and evidence
 
@@ -27,6 +27,6 @@ This is an operator-reviewed plan, **not** permission to execute. Bookroom's unc
 
 ## Unresolved blockers
 
-- Two recovered/public source differences remain under review: `acceptance/runtime_evidence.py` and `bookroom_local_ai/test_runtime_evidence_full.py`. The public versions are the source of truth pending an exact checkout.
-- CircleCI reports a passing regression status, but artifact bytes have not been independently retrieved in this session.
+- Exact source reconciliation was completed against public commit `26844595250d33a91008f8c633cbe61fe20d72f7`: all 54 blob hashes and the reconstructed Git tree matched.
+- CircleCI reported a failed regression for that commit; local reproduction identified a stale test missing the bound task digest. Artifact bytes require an authenticated CircleCI session and remain unverified.
 - No disposable Docker daemon has been independently verified or used.

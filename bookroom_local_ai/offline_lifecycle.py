@@ -37,18 +37,24 @@ class OfflineLifecycle:
         self.evaluator = evaluator
 
     def run(self, task, owner, lease_ms=30000, now_ms=None):
-        validate_task(task)
-        generation = self.store.claim(task['id'], owner, lease_ms, now_ms=now_ms,
-                                      task_digest=task_digest(task))
+        # Bind and execute one immutable snapshot, even if the caller or
+        # evaluator mutates the original mapping.
+        if not isinstance(task, dict):
+            raise ValueError('invalid task shape')
+        snapshot = dict(task)
+        validate_task(snapshot)
+        task_id, kind, data = snapshot['id'], snapshot['type'], snapshot['input']
+        generation = self.store.claim(task_id, owner, lease_ms, now_ms=now_ms,
+                                      task_digest=task_digest(snapshot))
         if generation is None:
             return {'state': 'unavailable'}
         # Failed evaluation leaves a lease for expiry/recovery. Completion
         # uses a fenced generation to prevent stale worker writes.
-        result = self.evaluator(task['type'], task['input'])
+        result = self.evaluator(kind, data)
         if not isinstance(result, dict):
             raise ValueError('evaluator must return an object')
         encoded = json.dumps(result, allow_nan=False, sort_keys=True, separators=(',', ':'))
         if len(encoded.encode('utf-8')) > 65536:
             raise ValueError('oversized result')
-        committed = self.store.complete(task['id'], owner, generation, encoded, now_ms=now_ms)
+        committed = self.store.complete(task_id, owner, generation, encoded, now_ms=now_ms)
         return {'state': 'completed' if committed else 'stale', 'generation': generation}

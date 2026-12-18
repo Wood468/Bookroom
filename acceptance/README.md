@@ -23,7 +23,7 @@ export BOOKROOM_RELAY_TOKEN="$(openssl rand -hex 32)"
 export BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES
 PROJECT=bookroom-acceptance-disposable1
 python acceptance/security_preflight.py
-docker compose -p "$PROJECT" -f acceptance/compose.yaml config --quiet
+docker compose -p "$PROJECT" -f acceptance/compose.yaml config --format json | python acceptance/validate_effective_compose.py -
 # Detached mode retains running relay/upstream after probe exits.
 docker compose -p "$PROJECT" -f acceptance/compose.yaml up -d
 docker compose -p "$PROJECT" -f acceptance/compose.yaml ps -a
@@ -34,6 +34,8 @@ python acceptance/runtime_evidence.py "$PROJECT"
 docker compose -p "$PROJECT" -f acceptance/compose.yaml down --remove-orphans
 unset BOOKROOM_RELAY_TOKEN BOOKROOM_PYTHON_DIGEST BOOKROOM_DISPOSABLE_DAEMON_VERIFIED
 ```
+
+Use a shell with `set -o pipefail` for the resolved configuration check. Do not archive raw Compose JSON: it contains the disposable relay token. The validator reads the expected credentials from the environment, not command-line arguments.
 
 Do not run `down` before collecting evidence. Do not use `up --abort-on-container-exit` for this procedure: it stops the relay and upstream when the probe finishes, defeating lifecycle verification. A failed command requires deliberate, safe cleanup on the **disposable daemon only**.
 

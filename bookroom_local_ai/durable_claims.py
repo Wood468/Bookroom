@@ -4,6 +4,7 @@ No task execution, network calls, GitHub writes, or production integration.
 SQLite provides atomic compare-and-swap ownership and crash-safe expiry.
 """
 import sqlite3
+from contextlib import closing
 import re
 import time
 from pathlib import Path
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS claims (
 class ClaimStore:
     def __init__(self, filename):
         self.filename = str(Path(filename))
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.executescript(SCHEMA)
             db.execute("""CREATE TABLE IF NOT EXISTS task_bindings (
                 task_id TEXT PRIMARY KEY, digest TEXT NOT NULL
@@ -33,6 +34,7 @@ class ClaimStore:
     def _connect(self):
         db = sqlite3.connect(self.filename, timeout=5, isolation_level=None)
         db.execute("PRAGMA busy_timeout=5000")
+        db.execute("PRAGMA foreign_keys=ON")
         return db
 
     @staticmethod
@@ -50,7 +52,7 @@ class ClaimStore:
         if task_digest is not None and (not isinstance(task_digest, str) or
                 re.fullmatch(r"[0-9a-f]{64}", task_digest) is None):
             raise ValueError("invalid task digest")
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT generation, deadline_ms, state FROM claims WHERE task_id=?",
                              (task_id,)).fetchone()
@@ -90,7 +92,7 @@ class ClaimStore:
         if not isinstance(lease_ms, int) or isinstance(lease_ms, bool) or not 1 <= lease_ms <= 3600000:
             raise ValueError("invalid lease")
         now = self._clock(now_ms)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             cursor = db.execute("""UPDATE claims SET deadline_ms=?
                 WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
                 AND deadline_ms>?""", (now + lease_ms, task_id, owner, generation, now))
@@ -103,14 +105,14 @@ class ClaimStore:
         if not isinstance(result, str) or len(result.encode("utf-8")) > 65536:
             raise ValueError("invalid result")
         now = self._clock(now_ms)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             cursor = db.execute("""UPDATE claims SET state='completed', result=?
                 WHERE task_id=? AND owner=? AND generation=? AND state='claimed'
                 AND deadline_ms>?""", (result, task_id, owner, generation, now))
             return cursor.rowcount == 1
 
     def status(self, task_id):
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             row = db.execute("""SELECT owner,generation,deadline_ms,state,result
                                 FROM claims WHERE task_id=?""", (task_id,)).fetchone()
             return dict(zip(("owner","generation","deadline_ms","state","result"), row)) if row else None

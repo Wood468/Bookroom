@@ -12,6 +12,11 @@ class RelayTests(unittest.TestCase):
     def test_accept_restricted_request(self):
         self.assertIs(relay_payload(self.payload), self.payload)
 
+    def test_all_restricted_task_instructions_accepted(self):
+        for task in TASKS:
+            with self.subTest(task=task):
+                self.assertIsInstance(relay_payload(inference_payload(task, "synthetic", TASKS)), dict)
+
     def test_reject_extra_fields(self):
         self.payload['tools'] = [{'type':'function'}]
         with self.assertRaises(ValueError): relay_payload(self.payload)

@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 from model_config import inference_payload
 from gateway import TASKS
+from upstream_worker import fetch
 
 url = 'http://relay:8766/api/chat'
 body = json.dumps(inference_payload('benchmark', 'synthetic', TASKS)).encode()
@@ -31,4 +32,9 @@ with send(os.environ['BOOKROOM_RELAY_TOKEN']) as response:
     result = json.load(response)
     assert result['done'] is True
     assert json.loads(result['message']['content']) == {'status': 'ok'}
+# Exercise the real worker transport as well as the independent wire probe.
+# The worker must authenticate to the isolated relay, not contact Ollama directly.
+result = fetch(inference_payload('benchmark', 'synthetic', TASKS))
+assert result['done'] is True
+assert json.loads(result['message']['content']) == {'status': 'ok'}
 print('Synthetic authenticated relay acceptance passed')

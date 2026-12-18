@@ -9,8 +9,8 @@ import os
 import re
 import urllib.request
 from http.server import BaseHTTPRequestHandler
-from gateway import BoundedServer, NoRedirect, strict_json
-from model_config import ALLOWED_MODELS
+from gateway import BoundedServer, NoRedirect, strict_json, TASKS, valid_token
+from model_config import ALLOWED_MODELS, system_instruction
 from relay_response import validate_response
 
 MAX_BODY = 32768
@@ -23,7 +23,9 @@ def relay_payload(value):
         raise ValueError('invalid payload shape')
     if value['model'] not in ALLOWED_MODELS or value['stream'] is not False or value['format'] != 'json':
         raise ValueError('unsupported inference')
-    if value['options'] != {'num_ctx': 4096, 'num_predict': 512, 'temperature': 0}:
+    options = value['options']
+    if (not isinstance(options, dict) or options != {'num_ctx': 4096, 'num_predict': 512, 'temperature': 0}
+            or any(type(v) is not int for v in options.values())):
         raise ValueError('unsupported options')
     messages = value['messages']
     if not isinstance(messages, list) or len(messages) != 2:
@@ -33,7 +35,11 @@ def relay_payload(value):
     if any(not isinstance(m, dict) or set(m) != {'role', 'content'} or not isinstance(m['content'], str)
            for m in messages):
         raise ValueError('invalid message')
-    if len(messages[1]['content'].encode('utf-8')) > 12000:
+    if messages[0]['content'] not in {
+        system_instruction(t, TASKS) for t in TASKS
+    }:
+        raise ValueError('unsupported system instruction')
+    if len(messages[1]['content']) > 6000 or len(messages[1]['content'].encode('utf-8')) > 12000:
         raise ValueError('oversized user input')
     return value
 
@@ -59,15 +65,21 @@ class RelayHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         auth = self.headers.get_all('Authorization', [])
-        expected = 'Bearer ' + self.server.relay_token
-        if len(auth) != 1 or not hmac.compare_digest(auth[0], expected):
+        token = getattr(self.server, 'relay_token', None)
+        # HTTP header strings may contain arbitrary Latin-1 bytes; never pass
+        # non-ASCII strings to compare_digest. Invalid configuration fails closed.
+        if (not valid_token(token) or len(auth) != 1 or not auth[0].isascii()
+                or not hmac.compare_digest(auth[0].encode('ascii'), ('Bearer ' + token).encode('ascii'))):
             return self.respond(401, {'error': 'unauthorized'})
         if self.path != '/api/chat':
             return self.respond(404, {'error': 'not found'})
         try:
-            if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1:
+            if self.headers.get_all('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1:
                 raise ValueError('ambiguous framing')
-            n = int(self.headers['Content-Length'])
+            length = self.headers['Content-Length']
+            if re.fullmatch(r'[0-9]{1,5}', length) is None:
+                raise ValueError('invalid length syntax')
+            n = int(length)
             if n <= 0 or n > MAX_BODY:
                 raise ValueError('invalid length')
             raw = self.rfile.read(n)
