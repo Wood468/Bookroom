@@ -42,8 +42,8 @@ def inspect(project):
             raise RuntimeError('container has unexpected lifecycle state')
         if service in ('relay', 'ollama') and state.get('Status') != 'running':
             raise RuntimeError('relay or synthetic upstream not running')
-        if service == 'probe' and state.get('Status') == 'exited' and state.get('ExitCode') != 0:
-            raise RuntimeError('disposable probe failed')
+        if service == 'probe' and (state.get('Status') != 'exited' or state.get('ExitCode') != 0):
+            raise RuntimeError('disposable probe has not completed successfully')
         host = c['HostConfig']
         if host.get('Privileged') or host.get('NetworkMode') == 'host' or host.get('PidMode') == 'host':
             raise RuntimeError('unsafe host privilege or namespace')
