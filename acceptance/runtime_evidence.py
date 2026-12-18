@@ -27,6 +27,8 @@ def inspect(project):
     containers = docker_json('inspect', *ids)
     if len(containers) != 3:
         raise RuntimeError('container inspection count mismatch')
+    if {c.get('Id') for c in containers} != set(ids):
+        raise RuntimeError('inspected container identities differ from Compose project query')
     seen_services = set()
     evidence = []
     for c in containers:
