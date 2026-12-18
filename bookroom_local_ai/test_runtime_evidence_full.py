@@ -129,4 +129,30 @@ class RuntimeEvidenceFullTests(unittest.TestCase):
         with patch.object(runtime_evidence,'docker_json',side_effect=wrong_driver):
             with self.assertRaises(RuntimeError):runtime_evidence.inspect(PROJECT)
         self.dj.start()
+    def test_reject_privileged_container(self):
+        self.containers[0]['HostConfig']['Privileged']=True
+        with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+    def test_reject_host_network_namespace(self):
+        self.containers[1]['HostConfig']['NetworkMode']='host'
+        with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+    def test_reject_noninternal_network(self):
+        original=self.fake_docker
+        def exposed(*args):
+            if args[:2]==('network','inspect'):
+                return [{'Id':args[2], 'Internal':False,'Driver':'bridge','Labels':{'com.docker.compose.project':PROJECT}}]
+            return original(*args)
+        self.dj.stop()
+        with patch.object(runtime_evidence,'docker_json',side_effect=exposed):
+            with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+        self.dj.start()
+    def test_reject_foreign_network_project(self):
+        original=self.fake_docker
+        def foreign(*args):
+            if args[:2]==('network','inspect'):
+                return [{'Id':args[2], 'Internal':True,'Driver':'bridge','Labels':{'com.docker.compose.project':'other-project'}}]
+            return original(*args)
+        self.dj.stop()
+        with patch.object(runtime_evidence,'docker_json',side_effect=foreign):
+            with self.assertRaises(RuntimeError): runtime_evidence.inspect(PROJECT)
+        self.dj.start()
 if __name__=='__main__':unittest.main()
