@@ -4,6 +4,7 @@ The caller supplies an existing ClaimStore and an explicitly approved pure
 function. No task runner, subprocess, network, or deployment integration.
 """
 import json
+import hashlib
 
 TASK_TYPES = frozenset({'author_review', 'series_review', 'development_review', 'benchmark'})
 
@@ -21,6 +22,13 @@ def validate_task(task):
     return task
 
 
+def task_digest(task):
+    validate_task(task)
+    canonical = json.dumps({'type': task['type'], 'input': task['input']},
+                           sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+
+
 class OfflineLifecycle:
     def __init__(self, store, evaluator):
         if not callable(evaluator):
@@ -30,7 +38,8 @@ class OfflineLifecycle:
 
     def run(self, task, owner, lease_ms=30000, now_ms=None):
         validate_task(task)
-        generation = self.store.claim(task['id'], owner, lease_ms, now_ms=now_ms)
+        generation = self.store.claim(task['id'], owner, lease_ms, now_ms=now_ms,
+                                      task_digest=task_digest(task))
         if generation is None:
             return {'state': 'unavailable'}
         # Failed evaluation leaves a lease for expiry/recovery. Completion
