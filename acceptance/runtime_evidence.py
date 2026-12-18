@@ -19,7 +19,7 @@ def inspect(project):
     if os.environ.get('BOOKROOM_DISPOSABLE_DAEMON_VERIFIED') != 'YES':
         raise ValueError('isolated disposable daemon attestation required')
     result = subprocess.run(
-        ['docker', 'ps', '-aq', '--filter', 'label=com.docker.compose.project=' + project],
+        ['docker', 'ps', '--no-trunc', '-aq', '--filter', 'label=com.docker.compose.project=' + project],
         capture_output=True, text=True, timeout=15, check=True)
     ids = result.stdout.split()
     if len(ids) != 3 or len(set(ids)) != 3:
