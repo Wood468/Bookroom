@@ -6,8 +6,10 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Audited standalone response-boundary tests
-          command: python -m unittest discover -s bookroom_local_ai -p test_relay_response.py -v
+          name: Audited standalone response and local model tests
+          command: |
+            cd bookroom_local_ai
+            python -m unittest test_relay_response test_model_config_standalone -v
 workflows:
   review:
     jobs:
