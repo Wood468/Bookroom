@@ -10,6 +10,7 @@ services:
     environment:
       BOOKROOM_RELAY_TOKEN: ${BOOKROOM_RELAY_TOKEN:?Provision a disposable 64-hex token}
     networks: [worker_net, upstream_net]
+    user: '10001:10001'
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -24,6 +25,7 @@ services:
     networks:
       upstream_net:
         aliases: [ollama]
+    user: '10001:10001'
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -37,8 +39,10 @@ services:
       - ../bookroom_local_ai:/app:ro
     environment:
       BOOKROOM_RELAY_TOKEN: ${BOOKROOM_RELAY_TOKEN:?Provision a disposable 64-hex token}
+      BOOKROOM_LOCAL_MODEL: qwen3:4b
       BOOKROOM_DISPOSABLE_DAEMON_VERIFIED: ${BOOKROOM_DISPOSABLE_DAEMON_VERIFIED:?Verify disposable Docker daemon first}
     networks: [worker_net]
+    user: '10001:10001'
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

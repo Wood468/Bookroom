@@ -51,9 +51,10 @@ def infer(task,data):
     # upstream trickles bytes indefinitely. Timeout kills the entire transport.
     start=time.monotonic()
     completed=subprocess.run(
-        [sys.executable, str(Path(__file__).with_name('upstream_worker.py'))],
+        [sys.executable, '-E', '-s', '-B', str(Path(__file__).with_name('upstream_worker.py'))],
         input=json.dumps(body).encode('utf-8'), capture_output=True,
         timeout=45, check=False,
+        env={'LANG': 'C.UTF-8', 'BOOKROOM_RELAY_TOKEN': os.environ.get('BOOKROOM_RELAY_TOKEN', '')},
     )
     if completed.returncode != 0 or len(completed.stdout)>262144:
         raise ValueError('upstream transport failed')

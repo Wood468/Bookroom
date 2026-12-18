@@ -19,7 +19,14 @@ UPSTREAM = 'http://ollama:11434/api/chat'  # DNS only on isolated upstream netwo
 
 
 def relay_payload(value):
-    if not isinstance(value, dict) or set(value) != {'model', 'stream', 'format', 'options', 'messages'}:
+    if not isinstance(value, dict):
+        raise ValueError('invalid payload shape')
+    fields = {'model', 'stream', 'format', 'options', 'messages'}
+    if value.get('model') == 'qwen3:4b':
+        fields.add('think')
+        if value.get('think') is not False:
+            raise ValueError('Qwen3 thinking output disabled')
+    if set(value) != fields:
         raise ValueError('invalid payload shape')
     if value['model'] not in ALLOWED_MODELS or value['stream'] is not False or value['format'] != 'json':
         raise ValueError('unsupported inference')
@@ -96,7 +103,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             if len(upstream) > MAX_RESPONSE:
                 raise ValueError('oversized upstream')
             result = strict_json(upstream)
-            result = validate_response(result)
+            result = validate_response(result, expected_model=payload['model'])
         except (ValueError, KeyError, TypeError, OSError, UnicodeError, RecursionError):
             return self.respond(502, {'error': 'inference failed'})
         return self.respond(200, result)

@@ -43,6 +43,14 @@ def check():
             raise RuntimeError('wire benchmark failed')
     if infer('benchmark', 'synthetic')['output'] != {'status': 'ok'}:
         raise RuntimeError('gateway worker benchmark failed')
+    # Exercise the exact Qwen3 request and response contract on the synthetic route.
+    # This does not load Qwen3 or measure real hardware performance.
+    from benchmark_qwen3 import run, MODEL
+    if os.environ.get('BOOKROOM_LOCAL_MODEL') != MODEL:
+        raise RuntimeError('explicit Qwen3 synthetic model selection required')
+    report = run(infer, model=MODEL, disposable_verified=True, evidence_kind='synthetic_fixture')
+    if any(s['eval_count'] != 8 or s['eval_duration_ns'] != 1000000000 for s in report['samples']):
+        raise RuntimeError('synthetic metric transport failed')
     print('Synthetic authenticated relay acceptance passed')
 
 

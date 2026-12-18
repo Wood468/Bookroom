@@ -10,7 +10,7 @@ from pathlib import Path
 
 DIGEST = re.compile(r'^[a-f0-9]{64}$')
 TOKEN = re.compile(r'^[a-f0-9]{64}$')
-COMPOSE_SHA256 = '53718f9d93ea60b29c1f99f96d502b455efc1ccd633caee50f349c509cc27833'
+COMPOSE_SHA256 = 'dc94964c788db5048e06f48f714f642290765fea292f190a7e586ed1bd47113d'
 
 
 def validate_env(env):

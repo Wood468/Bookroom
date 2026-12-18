@@ -21,7 +21,7 @@ def system_instruction(task, task_instructions):
 
 def inference_payload(task, data, task_instructions):
     model = selected_model()
-    return {
+    payload = {
         'model': model, 'stream': False, 'format': 'json',
         'options': {'num_ctx': 4096, 'num_predict': 512, 'temperature': 0},
         'messages': [
@@ -29,3 +29,6 @@ def inference_payload(task, data, task_instructions):
             {'role': 'user', 'content': data},
         ],
     }
+    if model == 'qwen3:4b':
+        payload['think'] = False
+    return payload

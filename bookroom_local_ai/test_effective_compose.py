@@ -19,7 +19,7 @@ def fixture():
         services[name] = {
             "image": "python@sha256:" + DIGEST,
             "command": COMMANDS[name][:], "working_dir": "/app",
-            "read_only": True, "cap_drop": ["ALL"],
+            "user": "10001:10001", "read_only": True, "cap_drop": ["ALL"],
             "security_opt": ["no-new-privileges:true"],
             "pids_limit": 64, "mem_limit": 134217728,
             "networks": {n: None for n in nets},
@@ -29,6 +29,7 @@ def fixture():
                             if name != "ollama" else {}),
         }
     services["probe"]["environment"]["BOOKROOM_DISPOSABLE_DAEMON_VERIFIED"] = "YES"
+    services["probe"]["environment"]["BOOKROOM_LOCAL_MODEL"] = "qwen3:4b"
     return {"services": services, "networks": {
         "worker_net": {"internal": True},
         "upstream_net": {"internal": True},
@@ -43,6 +44,8 @@ class EffectiveComposeTests(unittest.TestCase):
         changes = [
             ("relay", "ports", [{"target": 8000, "published": "8000"}]),
             ("relay", "privileged", True),
+            ("relay", "user", "0:0"),
+            ("relay", "restart", "always"),
             ("relay", "read_only", False),
             ("relay", "cap_drop", []),
             ("relay", "cap_add", ["NET_ADMIN"]),

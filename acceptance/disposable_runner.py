@@ -61,7 +61,21 @@ def verified_image(image, digest):
     return image["Id"]
 
 
-def verified_snapshot(project, containers, networks, image_id, digest, source):
+def parse_env(values):
+    if not isinstance(values, list):
+        raise ValueError("invalid inspected environment")
+    result = {}
+    for item in values:
+        if not isinstance(item, str) or "=" not in item:
+            raise ValueError("invalid environment entry")
+        key, value = item.split("=", 1)
+        if not key or key in result:
+            raise ValueError("ambiguous runtime environment")
+        result[key] = value
+    return result
+
+
+def verified_snapshot(project, containers, networks, image_id, digest, source, *, relay_token=None, image_env=None):
     """Validate raw inspect metadata locally, return only redacted evidence."""
     if not PROJECT.fullmatch(project) or not IMAGE_ID.fullmatch(image_id):
         raise ValueError("invalid project or image identity")
@@ -93,8 +107,21 @@ def verified_snapshot(project, containers, networks, image_id, digest, source):
         seen.add(service)
         ids.add(cid)
         if (c.get("Image") != image_id or config.get("Image") != "python@sha256:" + digest
+                or config.get("User") != "10001:10001"
                 or config.get("Cmd") != COMMANDS[service] or config.get("WorkingDir") != "/app"):
             raise ValueError("runtime image or command mismatch")
+        if relay_token is not None:
+            expected_env = dict(image_env or {})
+            if service in {"relay", "probe"}:
+                expected_env["BOOKROOM_RELAY_TOKEN"] = relay_token
+            if service == "probe":
+                expected_env.update(BOOKROOM_DISPOSABLE_DAEMON_VERIFIED="YES", BOOKROOM_LOCAL_MODEL="qwen3:4b")
+            if parse_env(config.get("Env")) != expected_env:
+                raise ValueError("runtime environment differs from approved image and role policy")
+        if config.get("Entrypoint"):
+            raise ValueError("unexpected runtime entrypoint")
+        if host.get("RestartPolicy", {}).get("Name", "no") not in ("", "no"):
+            raise ValueError("automatic container restart forbidden")
         if service == "probe":
             if state.get("Status") != "exited" or state.get("ExitCode") != 0:
                 raise ValueError("probe not completed")
@@ -191,7 +218,16 @@ class Runner:
             raise ValueError("disposable daemon must contain no existing containers")
         if set(self.call("network", "ls", "--format", "{{.Name}}").split()) != {"bridge", "host", "none"}:
             raise ValueError("disposable daemon has unexpected pre-existing networks")
-        image_id = verified_image(single(json.loads(self.call("image", "inspect", self.image))), self.digest)
+        image = single(json.loads(self.call("image", "inspect", self.image)))
+        image_id = verified_image(image, self.digest)
+        if image.get("Os") != "linux" or image.get("Architecture") != "amd64":
+            raise ValueError("reviewed Linux amd64 image required")
+        config_image = image.get("Config") or {}
+        if config_image.get("Entrypoint"):
+            raise ValueError("base image entrypoint forbidden")
+        self.image_env = parse_env(config_image.get("Env"))
+        if any(k.startswith("BOOKROOM_") for k in self.image_env):
+            raise ValueError("base image contains unexpected application environment")
         config = json.loads(self.compose("config", "--format", "json"))
         validate_resolved(config, self.digest, self.env["BOOKROOM_RELAY_TOKEN"])
         for service in config["services"].values():
@@ -224,7 +260,8 @@ class Runner:
         if len(net_ids) != 2 or not all(ID.fullmatch(str(n)) for n in net_ids):
             raise ValueError("invalid network identities")
         networks = json.loads(self.call("network", "inspect", *sorted(net_ids)))
-        evidence = verified_snapshot(self.project, containers, networks, image_id, self.digest, self.source)
+        evidence = verified_snapshot(self.project, containers, networks, image_id, self.digest, self.source,
+                                     relay_token=self.env["BOOKROOM_RELAY_TOKEN"], image_env=self.image_env)
         logs = self.call("logs", probe["Id"])
         if any(marker not in logs.splitlines() for marker in MARKERS):
             raise ValueError("required synthetic probe markers absent")

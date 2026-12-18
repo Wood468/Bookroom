@@ -31,3 +31,17 @@ class WorkerTransportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 upstream_worker.fetch(inference_payload('benchmark', 'synthetic', TASKS))
             opener.assert_not_called()
+
+    def test_qwen3_full_benchmark_over_authenticated_loopback_transport(self):
+        from benchmark_qwen3 import run, MODEL
+        from gateway import strict_json, validate_output
+        url = 'http://127.0.0.1:%d/api/chat' % self.relay.server_port
+        def evaluate(kind, data):
+            response = upstream_worker.fetch(inference_payload(kind, data, TASKS))
+            return {"output": validate_output(kind, strict_json(response["message"]["content"])),
+                    "seconds": 0, "eval_count": response["eval_count"], "eval_duration": response["eval_duration"]}
+        with patch.object(upstream_worker, 'OLLAMA_URL', url), patch.dict(os.environ, {'BOOKROOM_RELAY_TOKEN': 'a'*64, 'BOOKROOM_LOCAL_MODEL': MODEL}):
+            result = run(evaluate, model=MODEL, disposable_verified=True, evidence_kind="synthetic_fixture")
+        self.assertEqual(result["sample_count"], 12)
+        self.assertTrue(all(s["tokens_per_second"] == 8 for s in result["samples"]))
+        self.assertEqual(result["evidence_kind"], "synthetic_fixture")

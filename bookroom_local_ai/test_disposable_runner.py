@@ -29,7 +29,7 @@ def metadata():
                                    ("probe", "3"*64, [networks[0]])):
         containers.append({"Id": cid, "Image": IMAGE,
             "Config": {"Image": "python@sha256:" + DIGEST, "Cmd": COMMANDS[service],
-                       "WorkingDir": "/app", "Labels": {"com.docker.compose.project": PROJECT,
+                       "WorkingDir": "/app", "User": "10001:10001", "Labels": {"com.docker.compose.project": PROJECT,
                                                            "com.docker.compose.service": service}},
             "State": {"Status": "exited" if service == "probe" else "running", "ExitCode": 0},
             "HostConfig": {"Privileged": False, "ReadonlyRootfs": True, "CapDrop": ["ALL"],
@@ -40,6 +40,13 @@ def metadata():
         if service != "probe":
             for n in selected:
                 n["Containers"][cid] = {}
+    for c in containers:
+        service = c["Config"]["Labels"]["com.docker.compose.service"]
+        c["Config"]["Env"] = ["PATH=/usr/local/bin:/usr/bin:/bin"]
+        if service in {"relay", "probe"}:
+            c["Config"]["Env"].append("BOOKROOM_RELAY_TOKEN=" + TOKEN)
+        if service == "probe":
+            c["Config"]["Env"].extend(["BOOKROOM_DISPOSABLE_DAEMON_VERIFIED=YES", "BOOKROOM_LOCAL_MODEL=qwen3:4b"])
     return containers, networks
 
 
@@ -54,7 +61,8 @@ class FakeDocker:
         self.config = fixture()
         for s in self.config["services"].values():
             s["volumes"][0]["source"] = str(SOURCE)
-        self.image = {"Id": IMAGE, "RepoDigests": ["python@sha256:" + DIGEST]}
+        self.image = {"Id": IMAGE, "RepoDigests": ["python@sha256:" + DIGEST],
+                      "Os": "linux", "Architecture": "amd64", "Config": {"Env": ["PATH=/usr/local/bin:/usr/bin:/bin"]}}
         self.logs = "\n".join(MARKERS) + "\n"
 
     def __call__(self, command, **kwargs):
@@ -179,6 +187,7 @@ class DisposableRunnerTests(unittest.TestCase):
         for mutate in (
             lambda cs, ns: cs[0]["Mounts"][0].update(Source="/tmp/other"),
             lambda cs, ns: cs[0]["Config"].update(Cmd=["unexpected"]),
+            lambda cs, ns: cs[0]["Config"].update(User="0:0"),
             lambda cs, ns: cs[0]["HostConfig"].update(CapAdd=["NET_ADMIN"]),
             lambda cs, ns: cs[0]["NetworkSettings"]["Networks"][ns[0]["Name"]].update(NetworkID=ns[1]["Id"]),
             lambda cs, ns: ns[0]["Containers"].update({"f"*64: {}}),
@@ -189,3 +198,30 @@ class DisposableRunnerTests(unittest.TestCase):
             mutate(containers, networks)
             with self.assertRaises(ValueError):
                 verified_snapshot(PROJECT, containers, networks, IMAGE, DIGEST, SOURCE)
+
+    def test_runtime_role_env_token_leak_rejected(self):
+        self.fake.containers[1]["Config"]["Env"].append("BOOKROOM_RELAY_TOKEN=" + TOKEN)
+        with self.assertRaises(ValueError):
+            self.runner().run()
+
+    def test_runtime_duplicate_environment_rejected(self):
+        self.fake.containers[0]["Config"]["Env"].append("BOOKROOM_RELAY_TOKEN=" + TOKEN)
+        with self.assertRaises(ValueError):
+            self.runner().run()
+
+    def test_wrong_image_platform_refused_before_up(self):
+        self.fake.image["Architecture"] = "arm64"
+        with self.assertRaises(ValueError):
+            self.runner().run()
+        self.assertFalse(self.fake.started)
+
+    def test_unexpected_base_image_environment_refused_before_up(self):
+        self.fake.image["Config"]["Env"].append("BOOKROOM_RELAY_TOKEN=" + TOKEN)
+        with self.assertRaises(ValueError):
+            self.runner().run()
+        self.assertFalse(self.fake.started)
+
+    def test_auto_restart_rejected_by_runtime_inspection(self):
+        self.fake.containers[0]["HostConfig"]["RestartPolicy"] = {"Name": "always"}
+        with self.assertRaises(ValueError):
+            self.runner().run()

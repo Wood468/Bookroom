@@ -54,6 +54,8 @@ def validate_resolved(config, digest, token):
             raise ValueError("invalid service")
         if service.get("image") != "python@sha256:" + digest:
             raise ValueError("image not pinned to verified digest")
+        if service.get("user") != "10001:10001":
+            raise ValueError("non-root runtime UID and GID required")
         if service.get("privileged", False) or service.get("read_only") is not True:
             raise ValueError("privileged or writable container")
         if service.get("network_mode") or service.get("pid") or service.get("ipc"):
@@ -80,6 +82,8 @@ def validate_resolved(config, digest, token):
                                            "credential_spec", "privileged", "use_api_socket",
                                            "runtime", "post_start", "pre_stop")):
             raise ValueError("unexpected runtime injection or lifecycle hook")
+        if service.get("restart") not in (None, "no"):
+            raise ValueError("automatic restart forbidden")
         if service.get("entrypoint") or service.get("build"):
             raise ValueError("unexpected build or entrypoint")
         mounts = service.get("volumes")
@@ -97,6 +101,7 @@ def validate_resolved(config, digest, token):
         expected_env = {"BOOKROOM_RELAY_TOKEN": token} if name in ("relay", "probe") else {}
         if name == "probe":
             expected_env["BOOKROOM_DISPOSABLE_DAEMON_VERIFIED"] = "YES"
+            expected_env["BOOKROOM_LOCAL_MODEL"] = "qwen3:4b"
         if env != expected_env:
             raise ValueError("unexpected environment or relay token mismatch")
     return True

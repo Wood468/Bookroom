@@ -227,3 +227,52 @@ command emits only synthetic status and generation, not task contents.
 The CLI requires explicit disposable confirmation. Do not use it with
 production state or confidential data. See `deployment/README.md` for the
 non-runnable Lenovo Linux held deployment policy.
+
+### Qwen3 and non-root disposable runtime acceptance
+
+The reviewed synthetic Compose topology now runs every container with UID:GID
+10001:10001, with the probe explicitly selecting Qwen3:4b. The runner compares
+the inspected Linux amd64 base image, actual user, runtime environment and
+restart policy against the resolved configuration. Base images with application
+credentials or an unexpected entrypoint are refused. The probe executes the
+12 measured fixture cases plus warmup through the gateway and authenticated
+relay. Fixed fixture token metrics check the wire contract only; do not report
+them as Lenovo throughput. No real Ollama model is started by this harness.
+
+Qwen3 requests explicitly disable thinking output (Ollama thinking API:
+https://docs.ollama.com/capabilities/thinking). The response boundary rejects
+additional message fields, mismatched declared model identity, incomplete or
+invalid generation metrics, but allows a legacy response with no metrics.
+The transport subprocess receives only its relay token, not the complete
+gateway environment.
+
+### Independent credential role verification (operator-run, disposable only)
+
+The separate `bookroom_local_ai/role_boundary.py` executable requires a
+reviewed UID JSON mapping with four distinct non-root IDs. It checks the
+effective UID, canonical private role directory, exact file allowlist,
+owner-only permissions and, where applicable, independently pinned approval
+and recipient public material. It prints only redacted role information.
+
+Example mapping (illustrative, not provisioned):
+`{"authority":10011,"worker":10012,"recovery":10013,"evidence":10014}`.
+
+Invoke from each separately administered role, in a disposable runtime where
+only that role directory is mounted:
+```sh
+python -B bookroom_local_ai/role_boundary.py --confirm-disposable \
+  --role worker --role-dir /run/bookroom-role --uid-plan /review/uid-plan.json \
+  --authority-pin APPROVED_PUBLIC_KEY_SHA256 --recipient-pin APPROVED_CERT_SHA256
+```
+
+Do not bind the common staging directory into a worker. Independently inspect
+mount namespaces and verify negative access to the other role directories,
+including the signing/recovery private keys and evidence key. This executable
+does not create users, chown credentials, attest the host, or make same-UID
+staging a privilege boundary. Tests exercise validation as an ordinary UID;
+actual distinct-UID Docker execution remains an acceptance gate.
+
+The asymmetric recovery regression signs an immutable synthetic task with
+Ed25519, executes the bounded fixture worker, encrypts state, recovers a new
+candidate and verifies that the consumed signed approval cannot be replayed.
+No production restoration or startup is authorized.
