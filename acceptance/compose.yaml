@@ -31,12 +31,13 @@ services:
     mem_limit: 128m
   probe:
     image: python@sha256:${BOOKROOM_PYTHON_DIGEST:?Provide verified sha256 digest for Python runtime}
-    command: python -u /app/acceptance_probe.py
+    command: ["sh", "-c", "python -u /app/acceptance_probe.py && python -u /app/network_isolation_probe.py"]
     working_dir: /app
     volumes:
       - ../bookroom_local_ai:/app:ro
     environment:
       BOOKROOM_RELAY_TOKEN: ${BOOKROOM_RELAY_TOKEN:?Provision a disposable 64-hex token}
+      BOOKROOM_DISPOSABLE_DAEMON_VERIFIED: ${BOOKROOM_DISPOSABLE_DAEMON_VERIFIED:?Verify disposable Docker daemon first}
     networks: [worker_net]
     read_only: true
     cap_drop: [ALL]
